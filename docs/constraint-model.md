@@ -54,8 +54,8 @@ v0.9.0 的 `spec.json` 有 9 个键，其中 5 个**没有任何代码读取**�
 | 块 | 回答 | 被执行的地方 |
 |---|---|---|
 | `norm` | 凭什么说这是规则（协议修订版 / SEP 编号 / 规则原文） | `explain-check` 展示；进入指纹 |
-| `applies` | **能不能判**（版本、能力、会话阶段、传输、后端） | `gate_applies()` [src/lib/constraints.mbt:489](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L489) |
-| `decision` | **怎么判**（HARD 子句按序求值，SOFT 子句只记录） | `check_assertion()` [src/lib/constraints.mbt:206](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L206) |
+| `applies` | **能不能判**（版本、能力、会话阶段、传输、后端） | `gate_applies()` `src/lib/constraints.mbt:489` |
+| `decision` | **怎么判**（HARD 子句按序求值，SOFT 子句只记录） | `check_assertion()` `src/lib/constraints.mbt:206` |
 
 当场统计（`python` 读 28 份 spec.json 得到，非手写）：
 
@@ -71,7 +71,7 @@ v0.9.0 的 `spec.json` 有 9 个键，其中 5 个**没有任何代码读取**�
 
 规格说：`applies.min_revision = "2026-07-28"`。
 执行：会话在 `initialize` / `server/discover` 应答中被记录实际协商版本
-（`Session.negotiated_revision`，[src/lib/session.mbt:58](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/session.mbt#L58) `observe_announcement`），
+（`Session.negotiated_revision`，`src/lib/session.mbt:58` `observe_announcement`），
 `gate_applies` 比较 `ctx.revision < applies.min_revision`（ISO 日期串可按字典序比较），
 版本过旧 ⇒ 跳过并给出
 
@@ -128,14 +128,14 @@ SKIP  mcp.sampling.create_message| 服务器未声明能力 sampling（…）
 pre_initialize ──initialize 应答──> post_initialize ──notifications/initialized──> post_initialized
 ```
 
-- 字段：`Session.phase`（[src/lib/session.mbt:31](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/session.mbt#L31)）
-- 推进：`observe_announcement()`（[:58](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/session.mbt#L58)）、`mark_initialized()`（[:81](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/session.mbt#L81)）
+- 字段：`Session.phase`（`src/lib/session.mbt:31`）
+- 推进：`observe_announcement()`（`:58`）、`mark_initialized()`（`:81`）
 - 判定：`phase` 取**"至少到达"**语义（`phase_rank` 比较），因此握手后的检查在
   `post_initialized` 阶段照样可判；阶段不够 ⇒ 跳过并给出
   `规格要求会话阶段至少 post_initialize，当前阶段 pre_initialize`
 
 为什么"会话未建立"没有做成 `phase` 约束：它的后果是**整轮不可判**，不是"这一项跳过"。
-因此由 `probe_server` 直接短路并记 `session.not_established`（[src/lib/probe.mbt:226](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/probe.mbt#L226)），
+因此由 `probe_server` 直接短路并记 `session.not_established`（`src/lib/probe.mbt:230`），
 `Report::verdict()` 把它归入 `inconclusive`（退出码 3）。详见 [docs/verdict-model.md](./verdict-model.md)。
 
 单测配对：`gate_phase_constraint`、`session_observes_announcement`、`unestablished_session_is_inconclusive`。
@@ -158,7 +158,7 @@ canonical_text = check_id, rule, protocol_revisions, seps, operations,
 fingerprint    = sha256(canonical_text)
 ```
 
-（[src/lib/constraints.mbt:659](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L659) `spec_canonical_text`、[:704](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L704) `spec_fingerprint_compute`）
+（`src/lib/constraints.mbt:659` `spec_canonical_text`、`:704` `spec_fingerprint_compute`）
 
 - 改一条 HARD 子句、改一个能力/版本/阶段约束 ⇒ 指纹变 ⇒ `moon run cmd -- verify-specs` 红
 - 只改标题（展示字段，不参与判定）⇒ 指纹不变（单测 `fingerprint_tracks_deciding_content` 双向钉住）
@@ -167,7 +167,7 @@ fingerprint    = sha256(canonical_text)
 
 ## 5. 规格缺失时的态度
 
-`gated_check`（[src/lib/probe.mbt:67](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/probe.mbt#L67)）区分两种情况：
+`gated_check`（`src/lib/probe.mbt:68`）区分两种情况：
 
 | 情况 | 行为 | 理由 |
 |---|---|---|

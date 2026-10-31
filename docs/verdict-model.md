@@ -17,14 +17,14 @@ exit=1
 
 横幅说"全绿"，退出码说"失败"。这就是赛事初审指出的实质冲突：**"全绿"没有指明是哪一条轴绿**，
 因此不能拿去当"修复直到全绿"的门禁用。v0.10.0 起两条轴各自有名有结论，且由门禁钉住
-（`verify-iron-laws.ps1` G6：无轴名的 `ALL GREEN` 一旦复现即红；见 [cmd/main.mbt:78](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/cmd/main.mbt#L78)）。
+（`verify-iron-laws.ps1` G6：无轴名的 `ALL GREEN` 一旦复现即红；见 `cmd/main.mbt:84`）。
 
 ## 1. 两条轴，各自独立
 
 | 轴 | 判定对象 | 结论取值 | 由谁算 |
 |---|---|---|---|
 | 轴1 `AXIS1-SELFTEST` | **探测器自己**（只在 `--fixture` 模式有意义）：实跑检出是否与 `scripts/fixture-expected.json` 快照一致 | `MATCHED` / `MISMATCHED` / `NOT-APPLICABLE` | `ProbeRun.ok`（各组阈值）+ `scripts/verify-fixture.ps1` |
-| 轴2 `AXIS2-CONFORMANCE` | **被探测的服务器**是否符合规格 | `COMPLIANT` / `NON-COMPLIANT (n 项 HARD)` / `INCONCLUSIVE (n 项未判定)` | `Report::verdict()`（[src/lib/report.mbt:9](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/report.mbt#L9)） |
+| 轴2 `AXIS2-CONFORMANCE` | **被探测的服务器**是否符合规格 | `COMPLIANT` / `NON-COMPLIANT (n 项 HARD)` / `INCONCLUSIVE (n 项未判定)` | `Report::verdict()`（`src/lib/report.mbt:9`） |
 
 轴1 绿 **不等于** 服务器合规；轴2 绿 **不等于** 探测器没坏。任何一处把两轴合并成一个词，都算判据缺陷。
 
@@ -44,12 +44,12 @@ spec.json ──解析──> SpecRules { norm, applies, decision }
         decision.soft 逐条求值：不过 ⇒ Fail(hard=false)      ← 计入报告，不阻断
 ```
 
-- 可判定性门：[src/lib/constraints.mbt:489](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L489) `gate_applies`
-- 子句求值：[src/lib/constraints.mbt:206](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L206) `check_assertion` / [:456](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L456) `eval_assertions`
-- 派发点（每个检查点名它的规格）：[src/lib/probe.mbt:67](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/probe.mbt#L67) `gated_check`
-- 三态构造：[src/lib/types.mbt:107](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/types.mbt#L107) `hard_fail`、[:127](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/types.mbt#L127) `soft_fail`、[:147](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/types.mbt#L147) `skip_with_reason`
+- 可判定性门：`src/lib/constraints.mbt:489` `gate_applies`
+- 子句求值：`src/lib/constraints.mbt:206` `check_assertion` / `:456` `eval_assertions`
+- 派发点（每个检查点名它的规格）：`src/lib/probe.mbt:68` `gated_check`
+- 三态构造：`src/lib/types.mbt:108` `hard_fail`、`:128` `soft_fail`、`:148` `skip_with_reason`
 
-**未知算子按违规处理，不按通过处理**（[src/lib/constraints.mbt:206](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L206) 兜底分支），
+**未知算子按违规处理，不按通过处理**（`src/lib/constraints.mbt:206` 兜底分支），
 否则规格里打错一个算子名就变成"恒绿判据"。单测 `unknown_op_is_a_violation` 钉住这条。
 
 ## 3. 整轮结论（`Report::verdict()`）
@@ -64,7 +64,7 @@ spec.json ──解析──> SpecRules { norm, applies, decision }
 | 4 | 存在 `Skip && skip_reason` 为空 | `inconclusive` | 无理由跳过 ⇒ 覆盖面不明 |
 | 5 | 其余 | `pass` | 无硬违且覆盖面自证 |
 
-代码：[src/lib/report.mbt:9](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/report.mbt#L9)。
+代码：`src/lib/report.mbt:9`。
 
 ### 3.1 会话未建立 ⇒ 不可判定（本轮修的判据缺陷）
 
@@ -72,7 +72,7 @@ v0.9.0 对启动不了的"服务器"产出 40 条结论、其中 31 条 HARD 违
 后果是"修复直到全绿"会把**修启动命令**算成**修服务器**，且全绿与否不再反映协议行为。
 
 现在 `initialize` 一轮出现 timeout/parse 即中止后续检查，改记
-`session.not_established` + 保留超时证据，整轮 `INCONCLUSIVE`（[src/lib/probe.mbt:226](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/probe.mbt#L226)）。
+`session.not_established` + 保留超时证据，整轮 `INCONCLUSIVE`（`src/lib/probe.mbt:230`）。
 实测对照（门禁 G6 固定复用）：
 
 ```
@@ -100,7 +100,7 @@ GATE: INCONCLUSIVE ...        exit=3
 | 2 | CLI ERROR | 参数错误、子命令未知 | 修调用 |
 | 3 | INCONCLUSIVE | 会话未建立 / 结果集为空 / 存在无理由 skip | 修可达性与覆盖面，**不得当通过** |
 
-代码：[cmd/main.mbt:100](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/cmd/main.mbt#L100)（`cli_exit(3)`）。
+代码：`cmd/main.mbt:108`（`cli_exit(3)`）。
 关键设计：**不可判定单独占一个码**，CI 里 `0` 才是通过、`3` 不会被 `|| true` 之类误吞成绿。
 
 ## 5. 判据与目标规范冲突时的优先级
@@ -119,8 +119,8 @@ GATE: INCONCLUSIVE ...        exit=3
 
 - 不因为"没连上"就判服务器违规；
 - 不把 skip 计进覆盖率达标（skip 数单列 `undecided`，报告与 `AXIS2` 文本都带出）；
-- 不接受用例自己声明自己合法：语料的期望只取自目录名 `pass/`、`fail/`（[src/lib/constraints.mbt:713](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L713)）；
-- 不接受"哈希自己抄的常量"当指纹：规格指纹对**规则内容**实算（[src/lib/constraints.mbt:659](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L659)、[:704](file:///absolute/path/E:/IDEProjects/AI/mcpconftest/src/lib/constraints.mbt#L704)）；
+- 不接受用例自己声明自己合法：语料的期望只取自目录名 `pass/`、`fail/`（`src/lib/constraints.mbt:713`）；
+- 不接受"哈希自己抄的常量"当指纹：规格指纹对**规则内容**实算（`src/lib/constraints.mbt:659`、`:704`）；
 - 不输出没有轴名的绿。
 
 ## 7. 复核命令

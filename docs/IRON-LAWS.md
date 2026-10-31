@@ -157,9 +157,17 @@ moon run cmd -- run --fixture; echo "expect 0, got $?"                          
 - 轴1 `AXIS1-SELFTEST`：探测器自检（`MATCHED` / `MISMATCHED` / `NOT-APPLICABLE`）；
 - 轴2 `AXIS2-CONFORMANCE`：服务器合规（`COMPLIANT` / `NON-COMPLIANT (n HARD)` / `INCONCLUSIVE (n 未判定)`）；
 - 汇总只有一行 `GATE: PASS|FAIL|INCONCLUSIVE`，其含义由当轮模式唯一决定；
-- 字符串 `ALL GREEN` 不得再出现在 CLI 输出中（v0.9.0 用它同时表示两轴，导致"横幅说绿、退出码说失败"）。
+- 字符串 `ALL GREEN` 既不得出现在 CLI 输出中，也不得留在源码里（v0.9.0 用它同时表示两轴，
+  导致"横幅说绿、退出码说失败"）；端到端活体夹具的横幅同批改名为 `E2E-SELFTEST: MATCHED|MISMATCHED`。
 
-**自检命令**：门禁 G6 直接断言以上四点（`scripts/verify-iron-laws.ps1`），`scripts/ci.sh` 的"判定轴回归门"在 Linux job 上复跑一遍。
+**自检命令**：门禁 G6 直接断言以上各点（`scripts/verify-iron-laws.ps1`：一次运行的输出必须含
+`AXIS1-SELFTEST`/`AXIS2-CONFORMANCE`/`GATE:` 且不含 `ALL GREEN`；`src/` 与 `cmd/` 下的 `.mbt`
+出现 `ALL GREEN` 即红，门禁脚本自身写着该字符串做断言、不在扫描面内；不可达服务器必须退出码 3），
+`scripts/ci.sh` 的"判定轴回归门"在 Linux job 上复跑一遍。
+
+**违例对照**：往任意 `src/lib/*.mbt` 追加一行含 `ALL GREEN` 的注释 ⇒ G6 回执
+`ambiguous banner still in source: src\lib\version.mbt:13`、整串 `1 FAILED (9/10)`、退出码 1；
+撤销注释后复跑回到 `10/10`。注释不影响编译，故这一红只能由本条判据造成。
 
 **违反后果**：门禁使用者把"探测能力自检通过"读成"被测服务器合规"，即本次赛事初审指出的实质冲突（P0）。
 
@@ -197,12 +205,32 @@ pwsh ./scripts/verify-iron-laws.ps1
 | G3 | R2 | `moon run cmd -- verify-specs`：指纹对规则内容实算，漂移即红 |
 | G4 | R8/R1 | `moon run cmd -- verify-corpus`：56 条对照案例逐条判对并点名命中子句 |
 | G5 | R5 | `moon run cmd -- run --fixture` 退出码 0（轴1）+ `verify-fixture.ps1` 快照与指纹 diff |
-| G6 | R7/R6 | 断言分轴结论行存在、`ALL GREEN` 不复现、不可达服务器 ⇒ `GATE: INCONCLUSIVE` 且退出码 3 |
+| G6 | R7/R6 | 断言分轴结论行存在、`ALL GREEN` 在输出与 `src/`+`cmd/` 源码面都不复现、不可达服务器 ⇒ `GATE: INCONCLUSIVE` 且退出码 3 |
 | G7 | R3 | `verify-specs.ps1`：派发点 ↔ 规格双向闭合 |
 | G8 | R4 | 同一批对照案例在 js 与 native 汇总读数非空且逐字相同（双端共识） |
 
 CI 落点：`.github/workflows/ci.yml` 与 `.gitcode/workflows/ci.yml` 的 `iron-laws` job 跑 `verify-iron-laws.ps1`，
 `spec-gates` job 跑 `verify-specs` + `verify-corpus`，`e2e` job 跑 `bash scripts/ci.sh`。
+
+## 已知工具链交互缺陷与绕行（本机实测，非本项目判据）
+
+**现象**：`moon test --target native` 的测试可执行文件以 `0xc0000374`（进程内堆损坏）退出，
+moon 把它报成 `Failed to run the test: …\lib.blackbox_test.exe`，并钉在
+`src/lib/constraints_test.mbt:359 "session_observes_announcement"`。
+
+**A/B 对照（每条各实测多次）**：
+| 编排 | 结果 |
+|---|---|
+| `moon check --target native` 紧接 `moon test --target native` | 崩 2/2（`ci.sh` 旧编排下 3/3） |
+| `moon check --target native` → `moon test --target js` → `moon test --target native` | 绿（`Total tests: 40, passed: 40`） |
+| 删掉 `_build/native/debug/test` 后单独 `moon test --target native`（含重新链接） | 绿 40/40 |
+| 单独 `moon test --target native -f session_observes_announcement` | 绿 3/3 |
+
+**结论**：触发条件是"同一 target 的 check 之后紧接 test"这一编排（MoonBit 0.1.20261016 + MSVC
+在 Windows 上的增量状态交互），与该测试自身无关——隔离跑、重链接跑都绿。
+**绕行**：`scripts/ci.sh` 改为"先 check 两个 target，再 test 两个 target"（脚本内已写明原因）；
+`scripts/verify-iron-laws.ps1` 的 G1×2 → G2×2 本来就是分开的编排，所以它一直绿。
+**不掩盖**：崩溃不是 `failed: N`，`set -e` 直接把链断掉（`CI_EXIT=127`），绕行前后都必须重跑全链取证。
 
 ## 版本与维护
 

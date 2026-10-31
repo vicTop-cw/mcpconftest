@@ -96,6 +96,13 @@ if ($bad.Text -match 'GATE: PASS') { $axisIssues += 'unreachable server judged G
 if ($bad.Text -notmatch 'GATE: INCONCLUSIVE') { $axisIssues += 'unreachable server did not report INCONCLUSIVE' }
 if ($bad.Text -match 'NON-COMPLIANT') { $axisIssues += '会话未建立却被判成服务器不合规（探测侧失败被写成规范违规）' }
 if (Test-Path $badDir) { Remove-Item $badDir -Recurse -Force -ErrorAction SilentlyContinue }
+# (c) 源码面禁用歧义横幅：只扫 src/ 与 cmd/（门禁脚本自己写着这个字符串做断言，不在扫描面内）
+$bannerHits = @(
+  Get-ChildItem -Path (Join-Path $RepoRoot 'src'), (Join-Path $RepoRoot 'cmd') -Recurse -Include '*.mbt' -File |
+    Select-String -Pattern 'ALL GREEN' -SimpleMatch |
+    ForEach-Object { "$($_.Path.Substring($RepoRoot.Length + 1)):$($_.LineNumber)" }
+)
+if ($bannerHits.Count -gt 0) { $axisIssues += ("ambiguous banner still in source: " + ($bannerHits -join ', ')) }
 Record 'G6 verdict axes separated + unreachable server yields exit 3' ($axisIssues.Count -eq 0) ($axisIssues -join '; ')
 
 # ---- G7 实现<->规格双向闭合（R3）----

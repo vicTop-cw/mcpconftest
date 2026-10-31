@@ -59,13 +59,13 @@ AIGC:
 
 | 端 | 状态 | 缺口 |
 |---|---|---|
-| 本地 tag | v0.2.0 / v0.3.0 / v0.4.0 / v0.5.0 / v0.6.0 / v0.7.0 / v0.7.1 / v0.8.0 / v0.8.1-baseline / v0.9.0 | 缺 v0.10.0（本版整改完成后打） |
+| 本地 tag | v0.2.0 … v0.9.0 之外已加 **v0.10.0**（`git tag --list 'v0.10.0'` 实测存在） | 尚未推送到任何远端 |
 | GitHub tag | 本文不声称——远端状态需 `git ls-remote --tags github` 实测后才能填 | 未实测，留空 |
 | mooncakes | 2026-10-19 快照记录为 0.6.0 / 0.7.0 / 0.7.1 / 0.8.0；0.9.0 与 0.10.0 未发 | 本轮未联网复验，该行的历史部分按旧快照引用 |
 | 本地 moon.mod | version = `0.10.0` | 与 CHANGELOG 首条一致（`## 0.10.0 (2026-10-31)`） |
 | 本地 remote | github（vicTop-cw/mcpconftest）、gitcode（VictorTop）、origin（atomgit，VictorTop） | 三个都在；v0.9.0 的"缺 GitHub remote"已过时 |
 | moon.mod repository | `https://github.com/vicTop-cw/mcpconftest` | 大小写已修正（旧记录为 VictorTop） |
-| 工作区 | 整改批次（v0.10.0）待提交 | 发布前必须收口 |
+| 工作区 | v0.10.0 整改批次已提交（本地 `main`，领先 `origin/main` 1 个提交以上） | 未推送 ⇒ 远端仍看不到本版 |
 | 安装包内嵌兜底版本 | `scripts/blackbox/install_onecmd.ps1` 的 `$script:EmbeddedVersion` 与 `install.sh` 的 `EMBEDDED_VERSION` 仍为 `0.8.0` | 故意的：0.9.0/0.10.0 尚未产生可下载发行资产，兜底值必须指向真实存在的资产；发布后同步 |
 
 ## 6. 历史例外
@@ -79,7 +79,7 @@ AIGC:
 - [x] 补齐 GitHub 远程（`git remote -v` 已有 `github → git@github.com:vicTop-cw/mcpconftest.git`）
 - [x] 修正 moon.mod repository 字段大小写（现为 `vicTop-cw/mcpconftest`）
 - [ ] 推送已有 tag 到 GitHub（远端 tag 状态未实测；推送属对外可见动作，须逐项确认后再做）
-- [ ] 收口工作区未提交修改（v0.10.0 整改批次）
+- [x] 收口工作区未提交修改（v0.10.0 整改批次已提交并打本地 tag）
 - [x] 0.10.0 已按新规则 bump：判据语义变更 → MINOR +1（0.9.0 → 0.10.0）+ CHANGELOG 破坏性示警 + `scripts/fixture-expected.json` 快照显式变更（门禁 G5）
-- [ ] 0.10.0 发布：`git tag v0.10.0` → `moon publish` → 同步 `install_onecmd.ps1` / `install.sh` 的内嵌兜底版本 → 三处对齐复核
+- [ ] 0.10.0 发布：本地 tag 已打 ⇒ 余下 `git push`（需授权）、`moon publish`、同步 `scripts/blackbox/install_onecmd.ps1` / `install.sh` 的内嵌兜底版本、三处对齐复核
 *（内容由AI生成，仅供参考）*

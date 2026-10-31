@@ -342,10 +342,10 @@ async fn main {
   }
   if all_ok {
     println(
-      "E2E: ALL GREEN (\{runs.length()} server(s), \{all_results.length()} checks)",
+      "E2E-SELFTEST: MATCHED (\{runs.length()} server(s), \{all_results.length()} checks)",
     )
   } else {
-    println("E2E: FAILURES DETECTED (\{runs.length()} server(s))")
+    println("E2E-SELFTEST: MISMATCHED (\{runs.length()} server(s))")
     e2e_exit(1)
   }
 }

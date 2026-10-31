@@ -11,10 +11,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 编排：先做完两个 target 的 check，再做完两个 target 的 test。
+# 不要写成 per-target 的 `check $t; test $t`：在本机（MoonBit 0.1.20261016 + MSVC）实测，
+# `moon check --target native` 紧接 `moon test --target native` 会让测试可执行文件以
+# 0xc0000374（进程内堆损坏）退出并钉在 constraints_test.mbt:359（2/2 复现）；
+# 中间隔开一步（先跑 js 测试）即 40/40 绿。这是工具链增量状态交互，不是本项目的判据。
 for target in js native; do
   echo "== moon check ($target) =="
   moon check --target "$target"
+done
 
+for target in js native; do
   echo "== moon test ($target) =="
   moon test --target "$target" | tee /tmp/mcpconftest-test-$target.log
   if grep -qE "failed: [1-9]" /tmp/mcpconftest-test-$target.log; then

@@ -71,6 +71,20 @@ AIGC:
   以及 v0.9.0/v0.8.0 命令示例；判定机制、约束模型、对照案例分别见 `docs/verdict-model.md`、
   `docs/constraint-model.md`、`docs/contrast-cases.md`；判据与目标规范冲突的登记见
   `docs/criterion-conflicts.md`（目标规范 2026-07-28 优先于自研铁律）。
+- **收口复核（同日第二轮）修掉三处"主张比守卫宽"**：
+  ① `cmd/e2e/main.mbt` 的 `E2E: ALL GREEN` 横幅改名 `E2E-SELFTEST: MATCHED|MISMATCHED`——
+  此前"ALL GREEN 已从代码删除"只在主 CLI 成立，一次 `grep -rn "ALL GREEN" src cmd` 就能打回；
+  ② 门禁 G6 加源码面扫描（`src/` + `cmd/` 的 `.mbt` 出现 `ALL GREEN` 即红），并配成对违例对照：
+  往 `src/lib/version.mbt` 追加一行含该串的注释 ⇒ 回执
+  `ambiguous banner still in source: src\lib\version.mbt:13`、`1 FAILED (9/10)`、退出码 1；撤销后回 `10/10`；
+  ③ `docs/verdict-model.md` / `constraint-model.md` / `criterion-conflicts.md` 里
+  `file:///absolute/path/E:/…` 形式的死链接全部改为 `路径:行号`，并逐个用"该行真实内容"复核行号
+  （修掉 `cmd/main.mbt:78`→`:84`、`probe.mbt:67`→`:68`、`probe.mbt:226`→`:230`、
+  `types.mbt:107`→`:108`、`main.mbt:100`→`:108` 五处错锚）。
+- **`scripts/ci.sh` 编排修正 + 工具链缺陷入账**：旧编排 per-target `check $t; test $t` 会让
+  native 测试可执行文件以 `0xc0000374` 崩溃（链内 3/3、定向 A/B 2/2 复现；隔开一步即 40/40 绿；
+  删测试产物重新链接也绿）⇒ 改为"先 check 两 target 再 test 两 target"，现象、A/B 读数与绕行
+  记入 `docs/IRON-LAWS.md`「已知工具链交互缺陷与绕行」，不改判据、不靠复跑蒙混。
 
 复现命令（判据语义、门禁与退出码都由这些命令实跑复核；文档里给出的具体读数以上面几条的实际输出为准）：
 `moon check --target js|native` · `moon test --target js|native` ·
