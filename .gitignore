@@ -22,3 +22,10 @@ list_checks.txt
 check_native.txt
 e2e_*.txt
 serve_*.txt
+
+# 申报书属个人参赛件，只留本地：正身在 private/，根目录两个名字是
+# scripts/gen_apply_pdf_mcpconftest.py 的默认落点，一并挡住避免重新入库
+private/
+项目申报书.md
+项目申报书.pdf
+docs/申报书*.md
