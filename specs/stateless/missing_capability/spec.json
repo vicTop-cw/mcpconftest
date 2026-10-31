@@ -1,24 +1,56 @@
-﻿{
-    "check_id":  "mcp.stateless.missing_capability",
-    "category":  "stateless",
-    "title":  "缺失客户端能力检查（-32021）",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:81485e6c9c2a808d5287cdfc70b4aa4f43030821dbd5f440001b9271532dd1a7"
+{
+  "check_id": "mcp.stateless.missing_capability",
+  "category": "stateless",
+  "title": "缺失客户端能力检查（-32021）",
+  "norm": {
+    "operations": [
+      "tools/call"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2575"
+    ],
+    "rule": "处理请求所需的客户端能力未在该请求的 clientCapabilities 中声明时，服务端 MUST 返回 error 且 error.code 为 -32021，并 MUST 在 error.data.requiredCapabilities 里列出缺失的能力，MUST NOT 静默执行。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32021"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.error.data.requiredCapabilities"
+      }
+    ],
+    "soft": [
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      }
+    ],
+    "skip_when": "本项的前提是「该调用确实需要未声明的客户端能力」；判定核无法从记录推断能力依赖，故由探测声明空 clientCapabilities 并调用需要 sampling 的工具来构造，若工具本身不存在（-32601）则记 SKIP_WITH_REASON。"
+  },
+  "fingerprint": "sha256:e083ad68d834cc5fe44e723f75dbe9a58254ffb7fe6a79d1c6d3ae99f4c39152"
 }

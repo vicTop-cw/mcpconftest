@@ -38,6 +38,7 @@ pub(all) struct CheckResult {
 pub(all) struct Report {
   mut server_cmd : String
   mut protocol_version : String
+  mut observed_protocol_version : String
   mut results : Array[CheckResult]
   mut summary : Map[String, Int32]
   mut timestamp : String

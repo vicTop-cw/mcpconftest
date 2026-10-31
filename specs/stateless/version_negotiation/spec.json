@@ -1,24 +1,56 @@
-﻿{
-    "check_id":  "mcp.stateless.version_negotiation",
-    "category":  "stateless",
-    "title":  "无状态内联版本协商检查（-32022）",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:0958cf5f705cd5ddb92ce351b2faa915a5d71a74195a47107327db8f09b5ab4c"
+{
+  "check_id": "mcp.stateless.version_negotiation",
+  "category": "stateless",
+  "title": "无状态内联版本协商检查（-32022）",
+  "norm": {
+    "operations": [
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2575"
+    ],
+    "rule": "2026-07-28 的版本协商是内联的：请求携带不受支持的 protocolVersion 时，服务端 MUST 返回 error 且 error.code 为 -32022，并 MUST 在 error.data.supported 里列出支持的版本，MUST NOT 照常处理该请求。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32022"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.error.data.supported"
+      }
+    ],
+    "soft": [
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      }
+    ],
+    "skip_when": "本项只在「所请求版本确不在服务端支持集合内」的前提下成立；判定核无法从单条记录自行判断版本是否受支持（没有集合成员的反向算子），该前提由探测固定发送 2099-01-01 保证，若服务端支持所请求版本则应记 SKIP 而不是违规。"
+  },
+  "fingerprint": "sha256:047e9ad19e4c57501500dc8cb9333fe3571621a09ad03289403d6601b0d3ab35"
 }

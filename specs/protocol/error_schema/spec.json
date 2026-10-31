@@ -2,21 +2,63 @@
   "check_id": "mcp.protocol.error_schema",
   "category": "protocol",
   "title": "Error 响应 schema 符合性检查",
-  "operations": [
-    "tools/call",
-    "resources/read"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "error_code_mandatory",
-    "error_message_mandatory"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:fbbf2fbdd2b512c3f03801c936b2aed707fc9177f2eec6dac878c63f7fac415a",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "unknown/method",
+      "tools/call",
+      "resources/read"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "JSON-RPC error 响应 MUST 含 jsonrpc=2.0、整数 error.code（取值为 JSON-RPC 保留码或约定业务码，落在 -32768..-32000 区间内）与非空字符串 error.message，且 MUST NOT 同时携带 result。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "present",
+        "path": "response.error.code"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      },
+      {
+        "op": "absent",
+        "path": "response.result"
+      }
+    ],
+    "soft": [
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32601"
+      }
+    ],
+    "skip_when": "判定核没有数值区间算子，code 是否落在 -32768..-32000 只能由 norm.rule 供人工复核；探测固定发送未实现的方法名以必然取得 error 响应，若服务端返回 result 则本项按违规判定。"
+  },
+  "fingerprint": "sha256:95c6ba702c9090c4738fd2a92953effb74807aa01381e3d7afdf9166c9df5a68"
 }

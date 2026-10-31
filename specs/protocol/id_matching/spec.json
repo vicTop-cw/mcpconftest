@@ -2,20 +2,55 @@
   "check_id": "mcp.protocol.id_matching",
   "category": "protocol",
   "title": "JSON-RPC id 匹配检查",
-  "operations": [
-    "tools/list",
-    "ping"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "request_response_id_match"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:8f5e6f14f2c39fdf8fdd5f5af0e656a067b1adc7935e2255eb556f5ec6f8c78b",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "tools/list",
+      "ping"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "服务端对带 id 的请求 MUST 返回带 id 的响应，且响应 id 的值 MUST 与请求 id 的值一致（数字与字符串按文本比较，不得错配、不得丢失）。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "present",
+        "path": "response.id"
+      },
+      {
+        "op": "ref_eq",
+        "path": "response.id",
+        "ref": "request.id"
+      }
+    ],
+    "soft": [
+      {
+        "op": "present",
+        "path": "request.id"
+      }
+    ],
+    "skip_when": "请求是通知（无 id）时本项不适用；ref_eq 只比较规范化后的文本，数字 42 与字符串 \"42\" 会被判为相等，类型严格相等只能由实探的 Json 比较保证。"
+  },
+  "fingerprint": "sha256:06ccc537fb52aa569e8c115c20cdf4750db9672931b27ed76eef86563ccfaecd"
 }

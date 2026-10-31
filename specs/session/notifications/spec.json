@@ -2,21 +2,49 @@
   "check_id": "mcp.session.notifications",
   "category": "session",
   "title": "未知通知后会话活性检查",
-  "operations": [
-    "notifications/initialized",
-    "ping"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "unknown_notification_ignored",
-    "session_liveness_kept"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:c3605f1be7e38ff281aa74ff6f6e0084285de923982b07424121e65252da1cba",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "notifications/initialized",
+      "notifications/unknown",
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "服务端 MUST 静默忽略无法识别的通知而不断开会话：收到未知通知后的第一个请求 MUST 得到 JSON-RPC 2.0 的 success result，而不是 error。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result"
+      }
+    ],
+    "soft": [],
+    "skip_when": "记录里没有未知通知之后的请求响应（会话在传输层已断开，响应为空）时无法判定，实探按 timeout 记为传输错误而不是协议违规。"
+  },
+  "fingerprint": "sha256:1a804e2bf242cdb4d3fc3750003e2617249aefc5bd27b11377b09f3c24826c31"
 }

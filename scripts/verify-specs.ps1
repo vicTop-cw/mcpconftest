@@ -1,130 +1,75 @@
-# L1 规格即真源门禁：比对 specs/ 与 list-checks 输出；R3 实现<->规格双向闭合。
-# 用法: powershell -File scripts/verify-specs.ps1 [path-to-cmd.js]
-param(
-  [string]$CmdJs = ""
-)
-$ErrorActionPreference = "Stop"
-Set-Location (Split-Path $PSScriptRoot -Parent)
+# verify-specs.ps1 — R3 实现<->规格双向闭合（精确绑定版）
+#
+# 绑定不再靠"主题前缀 -> 类别"的人工映射表，也不再对 list-checks 输出做子串匹配
+# （两者都会让门禁自己造自己的期望）。真正的绑定是运行期那一句：
+#     gated_check("mcp.core.initialize", session, async fn() { check_initialize(session) })
+# —— 每个检查在派发前必须点名它的规格，所以：
+#   FWD: probe.mbt 中每个 gated_check 点名的 check_id 都必须有 spec.json，且规格可解析
+#   REV: specs/manifest.json 登记的每个 check_id 都必须在 gated_check 派发点出现
+#   DUP: 同一 check_id 在派发点出现次数记录并打印（自检/巡检两条流水线各一次）
+# 另加内容指纹门禁（L4 非循环）：调用 CLI verify-specs 对规则内容实算指纹。
+#
+# 用法: pwsh -File scripts/verify-specs.ps1
+# 退出码: 0 = 闭合且无漂移; 1 = 任一侧缺失
 
-$manifest = Get-Content "specs\manifest.json" -Raw | ConvertFrom-Json
+$ErrorActionPreference = 'Stop'
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $RepoRoot
+
+$manifest = Get-Content 'specs\manifest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
 $specIds = @($manifest | ForEach-Object { $_.check_id })
-Write-Host "[L1] specs manifest entries: $($specIds.Count)"
+Write-Host "[R3] manifest 登记检查项: $($specIds.Count)"
 
-if ($CmdJs -eq "") {
-  $candidates = @(
-    "_build\js\release\build\cmd\cmd.js",
-    "_build\js\debug\build\cmd\cmd.js"
-  )
-  foreach ($c in $candidates) { if (Test-Path $c) { $CmdJs = $c; break } }
+$probe = Join-Path $RepoRoot 'src\lib\probe.mbt'
+if (-not (Test-Path $probe)) {
+  Write-Host "[R3] FAIL: 找不到 src/lib/probe.mbt，无法验证绑定" -ForegroundColor Red
+  exit 1
 }
-$l1Ok = $true
-if (-not (Test-Path $CmdJs)) {
-  Write-Host "[L1] SKIP: cmd.js not built ($candidates -join ' / '). Run 'moon build --target js' first. R3 仍执行。"
-  $l1Ok = $false
-}
+$text = Get-Content $probe -Raw -Encoding UTF8
+$calls = @([regex]::Matches($text, 'gated_check\("([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+$called = @($calls | Sort-Object -Unique)
+Write-Host "[R3] probe.mbt 派发点: $($calls.Count) 处 / $($called.Count) 个不同 check_id"
 
-function Normalize([string]$s) {
-  return ($s.ToLowerInvariant() -replace '[_\-\s/]', '')
-}
+$failures = @()
 
-$out = node $CmdJs list-checks --json 2>&1 | Out-String
-$names = @()
-foreach ($line in ($out -split "`n")) {
-  $trimmed = $line.Trim()
-  if ($trimmed -eq "" -or $trimmed -match "^\*\*") { continue }
-  if ($trimmed -match "mcpconftest check categories") { continue }
-  if ($trimmed -match '^\-\s+(.+?)(?:\s*—|\s*$)' -or $trimmed -match '^\d+\.\s+(.+?)(?:\s*—|\s*$)') {
-    $names += $Matches[1].Trim()
-  } else {
-    $names += $trimmed
+# FWD：点名要得到规格，且规格必须带着可执行的判据
+foreach ($id in $called) {
+  $parts = $id -split '\.'
+  if ($parts.Count -lt 3) { $failures += "[FWD] $id : check_id 形状不合法"; continue }
+  $leaf = ($parts[2..($parts.Count - 1)]) -join '_'
+  $specPath = Join-Path $RepoRoot ('specs\' + $parts[1] + '\' + $leaf + '\spec.json')
+  if (-not (Test-Path $specPath)) { $failures += "[FWD] $id : 规格缺失 $specPath"; continue }
+  $spec = Get-Content $specPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($null -eq $spec.decision -or @($spec.decision.hard).Count -eq 0) {
+    $failures += "[FWD] $id : decision.hard 为空，规格未表达判据"
+  }
+  if ($null -eq $spec.applies) {
+    $failures += "[FWD] $id : 缺 applies，版本/能力/状态约束无从表达"
+  }
+  if ($null -eq $spec.norm -or [string]::IsNullOrEmpty($spec.norm.rule)) {
+    $failures += "[FWD] $id : 缺 norm.rule，判据未写明规范依据"
   }
 }
-$normNames = @($names | ForEach-Object { Normalize $_ })
-Write-Host "[L1] list-checks names parsed: $($normNames.Count)"
 
-$failures = New-Object System.Collections.Generic.List[string]
-foreach ($m in $manifest) {
-  $name = ($m.check_id -split "\.")[-1]
-  $norm = Normalize $name
-  $hit = $normNames | Where-Object { $_ -like "*$norm*" }
-  if (-not $hit) { $failures.Add($m.check_id) }
+# REV：登记过的规格必须真被派发
+foreach ($id in $specIds) {
+  if ($called -notcontains $id) { $failures += "[REV] $id : 规格已登记但 probe.mbt 从不派发" }
 }
+
 if ($failures.Count -gt 0) {
-  Write-Host "[L1] FAIL: specs without list-checks coverage:"
-  foreach ($f in $failures) { Write-Host "  - $f" }
+  Write-Host "[R3] FAIL: $($failures.Count) 项绑定问题" -ForegroundColor Red
+  $failures | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "[L1] OK: all $($manifest.Count) spec entries covered by list-checks"
+Write-Host "[R3] OK: 派发点与规格双向闭合（$($called.Count) 个 check_id 全覆盖，判据与约束齐备）"
 
-# ==================== R3 双向闭合（IRON LAW R3，轻量版） ====================
-# 静态扫描 src/lib/checks.mbt 与 src/lib/fist_ops.mbt 中的 check_id 字面量，
-# 与 specs/**/spec.json（manifest.json 为索引）双向对应。
-# 命名体系：实现用 "场景.检查名"（init.jsonrpc），规格用 "mcp.类别.检查名"（mcp.core.initialize）。
-# 对应关系按 主题前缀 -> 规格类别 人工复核映射（下方 $ThemeToCategory，2026-10-19 复核）。
-# mcpcf.* 为自实现 OpsEngine（src/lib/ops_*.mbt，路线 A 已移除 fist-mbt 包依赖）内部工具，
-# 非协议检查项，豁免入规格树（IRON-LAWS.md R3 豁免声明）；下方对 'mcpcf' 前缀按 internal 计数。
-$srcFiles = @('src\lib\checks.mbt', 'src\lib\fist_ops.mbt')
-$ThemeToCategory = @{
-  'init' = 'core'; 'caps' = 'core';
-  'tools_list' = 'tools'; 'tools_call' = 'tools';
-  'notifications' = 'session'; 'idempotency' = 'session';
-  'resources_list' = 'resources'; 'resources_read' = 'resources'; 'subscribe' = 'resources';
-  'prompts_list' = 'prompts';
-  'ping' = 'transport'; 'keepalive' = 'transport';
-  'batch' = 'protocol'; 'error_schema' = 'protocol';
-  'logging' = 'logging'; 'completion' = 'completion'; 'sampling' = 'sampling';
-  'discover' = 'stateless'; 'list_cache' = 'stateless'; 'missing_capability' = 'stateless'; 'mrtr' = 'stateless';
-  'resource_error_code' = 'stateless'; 'schema_2020_12' = 'stateless'; 'self_describing' = 'stateless';
-  'version_negotiation' = 'stateless'; 'deprecations' = 'stateless'
-}
-$CategoryToThemes = @{}
-foreach ($k in $ThemeToCategory.Keys) {
-  $c = $ThemeToCategory[$k]
-  if (-not $CategoryToThemes.ContainsKey($c)) { $CategoryToThemes[$c] = New-Object System.Collections.Generic.List[string] }
-  $CategoryToThemes[$c].Add($k)
-}
-$manifestCats = @($manifest | ForEach-Object { ($_.check_id -split '\.')[1] } | Sort-Object -Unique)
-$specCatDirs = @(Get-ChildItem (Join-Path (Split-Path $PSScriptRoot -Parent) 'specs') -Directory | Select-Object -ExpandProperty Name)
-
-$srcText = ''
-foreach ($f in $srcFiles) {
-  $p = Join-Path (Split-Path $PSScriptRoot -Parent) $f
-  if (Test-Path $p) { $srcText += "`n" + (Get-Content $p -Raw -Encoding UTF8) }
-}
-$checkIds = @([regex]::Matches($srcText, '"([a-z_][a-z0-9_]*(?:\.[a-z0-9_.]+)+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-
-# R3-FWD: 实现字面量 -> 规格类别存在
-$fwdFail = New-Object System.Collections.Generic.List[string]
-$internal = New-Object System.Collections.Generic.List[string]
-$unmapped = New-Object System.Collections.Generic.List[string]
-foreach ($id in $checkIds) {
-  $head = ($id -split '\.')[0]
-  if ($head -eq 'mcpcf') { $internal.Add($id); continue }
-  if (-not $ThemeToCategory.ContainsKey($head)) { $unmapped.Add($id); continue }
-  $cat = $ThemeToCategory[$head]
-  if ($manifestCats -notcontains $cat -or $specCatDirs -notcontains $cat) {
-    $fwdFail.Add("$id -> $cat")
-  }
-}
-# R3-REV: 规格类别 -> 实现主题字面量存在
-$revFail = New-Object System.Collections.Generic.List[string]
-foreach ($cat in $manifestCats) {
-  if (-not $CategoryToThemes.ContainsKey($cat)) { $revFail.Add("$cat (无映射)"); continue }
-  $any = $false
-  foreach ($th in $CategoryToThemes[$cat]) {
-    if (@($checkIds | Where-Object { ($_ -split '\.')[0] -eq $th }).Count -gt 0) { $any = $true; break }
-  }
-  if (-not $any) { $revFail.Add($cat) }
-}
-$r3Ok = ($fwdFail.Count -eq 0) -and ($revFail.Count -eq 0) -and ($unmapped.Count -eq 0)
-Write-Host "[R3-FWD] 实现 check_id 字面量 -> 规格类别: $($checkIds.Count - $internal.Count) mapped / $($internal.Count) internal(mcpcf)"
-if ($unmapped.Count -gt 0) { Write-Host "  [R3-FWD] UNMAPPED 主题（需人工复核/加 EXEMPT）: $($unmapped -join ', ')" }
-if ($fwdFail.Count -gt 0) { Write-Host "  [R3-FWD] FAIL: $($fwdFail -join '; ')" }
-Write-Host "[R3-REV] 规格类别 -> 实现主题: $($manifestCats.Count) categories"
-if ($revFail.Count -gt 0) { Write-Host "  [R3-REV] FAIL: $($revFail -join ', ')" }
-if ($r3Ok) { Write-Host "[R3] OK: 实现<->规格 双向闭合通过" }
-else {
-  Write-Host "[R3] FAIL: 双向闭合未通过（见上）" -ForegroundColor Red
+# L4 非循环：指纹必须由规则内容实算得出（CLI 侧计算，PowerShell 只读退出码）
+$out = & moon run cmd -- verify-specs 2>&1 | Out-String
+$code = $LASTEXITCODE
+if ($code -ne 0 -or $out -notmatch 'GATE: PASS') {
+  Write-Host "[L4] FAIL: 规格内容指纹漂移（exit=$code）" -ForegroundColor Red
+  Write-Host ($out -split "`n" | Select-Object -Last 20 | Out-String)
   exit 1
 }
+Write-Host '[L4] OK: 每条规格的内容实算指纹 == 存储指纹'
 exit 0

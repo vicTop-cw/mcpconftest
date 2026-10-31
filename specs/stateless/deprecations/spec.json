@@ -1,24 +1,52 @@
-﻿{
-    "check_id":  "mcp.stateless.deprecations",
-    "category":  "stateless",
-    "title":  "弃用能力标注检查（Roots/Sampling/Logging）",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:a450f6d74efc57f47477e0847a0a445dc0ef0fda5d459fd52b3001dfe7285f9a"
+{
+  "check_id": "mcp.stateless.deprecations",
+  "category": "stateless",
+  "title": "弃用能力标注检查（Roots/Sampling/Logging）",
+  "norm": {
+    "operations": [
+      "server/discover"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2577"
+    ],
+    "rule": "Roots、Sampling、Logging 在 2026-07-28 已弃用：服务端若在 server/discover 的 capabilities 里继续声明这些能力，每一项 MUST 带 deprecated: true 标注，未声明的能力不需要标注。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "deprecated_annotated",
+        "path": "response.result.capabilities",
+        "value": "roots,sampling,logging"
+      }
+    ],
+    "soft": [
+      {
+        "op": "nonempty",
+        "path": "response.result.supportedVersions"
+      }
+    ],
+    "skip_when": "server/discover 不可用（响应为 -32601）时没有任何 capabilities 声明可核对，本项记 SKIP_WITH_REASON；判定核只能检查「已声明的弃用能力必须带 deprecated:true」，无法判定某个能力本身是否应当被移除。"
+  },
+  "fingerprint": "sha256:75e7cd45199124acc20f879e3df0125edd6c3ed49135afb6a4956485c5516831"
 }

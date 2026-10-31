@@ -1,24 +1,58 @@
-﻿{
-    "check_id":  "mcp.stateless.list_cache",
-    "category":  "stateless",
-    "title":  "列表缓存提示检查（ttlMs/cacheScope）",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:da0b7bf643efae4fe7d98966baa73efd317adb63a80e9a23059a9dcca616041c"
+{
+  "check_id": "mcp.stateless.list_cache",
+  "category": "stateless",
+  "title": "列表缓存提示检查（ttlMs/cacheScope）",
+  "norm": {
+    "operations": [
+      "tools/list",
+      "prompts/list",
+      "resources/list"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2549"
+    ],
+    "rule": "2026-07-28 起可缓存的列表结果 MUST 携带缓存提示：result MUST 含 ttlMs 与 cacheScope，客户端才能在不猜测的前提下安全缓存。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.ttlMs"
+      },
+      {
+        "op": "present",
+        "path": "response.result.cacheScope"
+      }
+    ],
+    "soft": [
+      {
+        "op": "in",
+        "path": "response.result.cacheScope",
+        "value": "public,private,connection,global"
+      }
+    ],
+    "skip_when": "响应为 error 或没有 result 时不可判定；判定核没有数值算子，ttlMs 必须是非负整数这一约束只能由 norm.rule 供人工复核，cacheScope 的合法取值集合写在 SOFT 里、不阻断结论。"
+  },
+  "fingerprint": "sha256:5c5a18ae6dd7ec0a7a035df74ead9e82cc95e15f8e907d017eb6324b7982c8ac"
 }

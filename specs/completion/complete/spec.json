@@ -2,19 +2,58 @@
   "check_id": "mcp.completion.complete",
   "category": "completion",
   "title": "prompt 补全检查",
-  "operations": [
-    "completion/complete"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "completion_capability_optional"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:c7abddb46345d606cba00f870c5387d79c14ad1d240197da60c0a180ebeddb3e",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "completion/complete"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "声明 completion 能力后，completion/complete MUST 返回 success result，且 result MUST 含 completion 对象、completion MUST 含 values 数组。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "completion",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.completion"
+      },
+      {
+        "op": "present",
+        "path": "response.result.completion.values"
+      }
+    ],
+    "soft": [
+      {
+        "op": "all_items_op",
+        "path": "response.result.completion.values",
+        "field": "",
+        "sub_op": "nonempty"
+      }
+    ],
+    "skip_when": "服务端未声明 completion 能力时由 applies.capability 门控为 SKIP_WITH_REASON；探测引用的 prompt/ref 可能不存在，此时 -32601/-32602 表示能力缺席而不是结果 schema 违规。"
+  },
+  "fingerprint": "sha256:d2dba886bd72fd76ca659b8958a9435aae155a05e41804706f052b0ad8f1e767"
 }

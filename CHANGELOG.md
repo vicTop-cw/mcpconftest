@@ -11,6 +11,84 @@ AIGC:
 
 # mcpconftest 变更日志
 
+## 0.10.0 (2026-10-31)
+
+> **破坏性变更（判据语义）** — 本版改变的是**判定本身**，不是新增功能：歧义横幅被拆成两条命名轴、
+> 退出码契约新增 `3=INCONCLUSIVE`、"连不上即一堆违规"改判"不可判定"、规格的 `applies` 约束开始
+> 真执行（不满足 ⇒ 带原因 skip 而非 pass/违规）、指纹从"哈希手抄常量"改为"对规则内容实算"、
+> 语料门从"数目录 + 百分比阈值"改为"执行 56 条对照案例并判对"。
+> 按 `docs/VERSIONING.md`（影响验证行为的变更必 bump MINOR）走 0.9.0 → **0.10.0**，并按 **L5**
+> 在此显式示警。同一变更已提交进预期快照 `scripts/fixture-expected.json`（其 `note` 字段记录了三处
+> 向规范对齐的判据修正与计数漂移原因：pass 38→37、fail 15→16、skip 成员变化但总数仍 5）；
+> 复核判据的下游脚本与报告需重新对齐，旧报告的 "ALL GREEN / 退出码" 语义不可与新版本直接比较。
+
+- **判定轴拆分（驳回点 1：横幅与结论互相打脸）**：`cmd/main.mbt` 不再打印合并式横幅，改为两条各有
+  名字的轴——`AXIS1-SELFTEST`（探测器自检，只在 `--fixture` 有意义：`MATCHED` / `MISMATCHED` /
+  `NOT-APPLICABLE`）与 `AXIS2-CONFORMANCE`（服务器合规：`COMPLIANT` / `NON-COMPLIANT (n 项 HARD)` /
+  `INCONCLUSIVE (n 项未判定)`），外加唯一一行 `GATE: PASS|FAIL|INCONCLUSIVE`。字符串 `ALL GREEN`
+  已从 CLI 输出删除，门禁步 **G6** 断言它不能复现。
+- **退出码契约**：`0` GATE PASS · `1` GATE FAIL · `2` CLI ERROR · `3` INCONCLUSIVE（`cmd/main.mbt`
+  实现，`docs/verdict-model.md` 成文，CLI 用法行同步打印）。不可判定独占 `3`，CI 无法把
+  "判不出来"当成"通过"。
+- **`--fixture` 退出码改为 0**：探测器按 `scripts/fixture-expected.json` 快照复现检出即自检通过
+  （旧行为是边打印 `ALL GREEN` 边退出 1，自相矛盾）。fixture 的轴2 仍读 `NON-COMPLIANT`——
+  它本来就是故意违规样本，这正是它的用途。
+- **不可达目标不再编造违规**：`initialize` 一轮出现 timeout/parse 即中止后续检查，记
+  `session.not_established` 并保留探测侧超时证据，整轮 `INCONCLUSIVE` + 退出码 3
+  （旧行为：对不存在的二进制产出 40 条结论、其中 31 条 HARD"违规"，把修启动命令算成修服务器）。
+- **规格从装饰变为可执行（驳回点 2：约束如何被表达与强制）**：`specs/**/spec.json` 新增
+  `norm`（`operations` / `protocol_revisions` / `seps` / `rule`）、`applies`（`min_revision` /
+  `capability` / `phase` / `transport` / `backends`）、`decision`（`hard` / `soft` / `skip_when`）；
+  顶层 `operations` / `preconditions` / `laws` / `version` 四个**没有任何代码读取**的字段被删除。
+  引擎消费新字段：`gate_applies()`（约束不满足 ⇒ 带原因 skip，见 `src/lib/constraints.mbt`）与
+  `check_assertion()`（逐条求值 hard 子句），派发统一走 `gated_check("<check_id>", …)`
+  （`src/lib/probe.mbt`）。约束模型见 `docs/constraint-model.md`。
+- **三个新 CLI 子命令（驳回点 3：判定机制 + 合法/违规对照）**：`explain-check <check_id>`
+  （从该项规格直出判定机制）、`verify-corpus`（回放全部 56 条对照案例，期望只取自
+  `pass/`、`fail/` 目录名，用例无法自证合法）、`verify-specs`（按规则内容重算指纹，漂移即红）。
+  `serve` 增加第 4 个原生 MCP 工具 `explain_check`（`run_probe` / `list_checks` / `version` /
+  `explain_check`，另有 `mcpcf.*` 七件内部工具）。
+- **指纹不再循环**：`specs_fingerprint()` 过去哈希的是手抄在 spec 里的 `fingerprint` 常量，
+  现在从规范化规则内容实算（`spec_canonical_text` + `spec_fingerprint_compute`），
+  改规则却不重新封签会被检出。封签命令：`python scripts/seal_spec_fingerprints.py`。
+- **语料被真正执行**：`corpus/` 旧版只按目录计数（`scripts/verify-corpus.ps1` 默认阈值 60%，
+  文档写 80%，申报书写 100%——三者互相矛盾且都不是"判对"）。现在语料门把 28 类 × 合法/违规
+  共 56 例灌进规格判据，要求 pass 侧判合法 **且** fail 侧判违规并点名命中子句，
+  且在 js 与 native 两个后端跑（门禁 **G4** / **G8**）。**百分比阈值口径全部作废。**
+- **门禁接进 CI（不再只在本地打包里跑）**：`scripts/verify-iron-laws.ps1`（G1–G8）成为
+  `.github/workflows/ci.yml` 与 `.gitcode/workflows/ci.yml` 的 `iron-laws` job 步骤，
+  另有 `spec-gates` job 跑 `verify-specs` + `verify-corpus`；`scripts/ci.sh` 去掉
+  `moon check | tail -1`（退出码属于 `tail`）与 `moon test … || true`（吞红灯）两处失效写法，
+  改为 `set -euo pipefail` 且每步可失败。
+- **报告的协议版本改为观测值**：`Report.protocol_version` 过去恒为字面量 `"2026-07-28"`
+  （那是判定依据的规范版本，不是服务器协商出的版本）。现在新增
+  `observed_protocol_version`（取自 initialize / server-discover 应答的
+  `result.protocolVersion`，`src/lib/session.mbt`），CLI 打印
+  `protocol: 2026-07-28 (observed: 2026-07-28)`、报告头打印
+  `Protocol: 2026-07-28 (observed: …)`，观测不到时明确写 `not observed`。
+- **文档校准**：`README.md` / `docs/USAGE.md` / `docs/INSTALL.md` / `laws/iron-laws.md` 消除
+  `ALL GREEN`、旧退出码表、`38/58 pass, 15 fail`、"三个工具"、"CI 比对 list-checks 输出"式铁律、
+  以及 v0.9.0/v0.8.0 命令示例；判定机制、约束模型、对照案例分别见 `docs/verdict-model.md`、
+  `docs/constraint-model.md`、`docs/contrast-cases.md`；判据与目标规范冲突的登记见
+  `docs/criterion-conflicts.md`（目标规范 2026-07-28 优先于自研铁律）。
+
+复现命令（判据语义、门禁与退出码都由这些命令实跑复核；文档里给出的具体读数以上面几条的实际输出为准）：
+`moon check --target js|native` · `moon test --target js|native` ·
+`moon run cmd -- run --fixture` · `moon run cmd -- verify-corpus` · `moon run cmd -- verify-specs` ·
+`moon run cmd -- list-checks` · `moon run cmd -- explain-check <check_id>` ·
+`bash scripts/ci.sh` · `pwsh ./scripts/verify-iron-laws.ps1`。
+
+本机 2026-10-31 实跑读数（双后端一致）：`moon check` js/native 均 `46 warnings, 0 errors`；
+`moon test` js/native 均 `Total tests: 40, passed: 40, failed: 0`；
+`run --fixture` → `protocol: 2026-07-28 (observed: 2026-07-28)` ·
+`severity counts: pass=37 fail=16 skip=5 warn=0 total=58` ·
+`verdict: fail` · `AXIS2-CONFORMANCE … NON-COMPLIANT (16 项 HARD 违规)` ·
+`AXIS1-SELFTEST … MATCHED` · `GATE: PASS (self-test …)` · 退出码 0；
+`verify-corpus` → `cases replayed : 56 / 56` · `mismatch=0 missing=0 rules=28` · `GATE: PASS` · 退出码 0；
+`verify-specs` → `spec fingerprint recompute — 28 registered checks` · `GATE: PASS` · 退出码 0；
+`list-checks` → `28 items, spec-driven`；
+`run --server <不存在的二进制>` → `pass=1 fail=1 skip=1 total=3` · `GATE: INCONCLUSIVE` · 退出码 3。
+
 ## 0.9.0 (2026-10-19)
 
 - 实施自研铁律阶段0：新增 `docs/IRON-LAWS.md`（R1-R6 规格化：定义/判定规则/自检命令/违反后果）与 `scripts/verify-iron-laws.ps1`（一键自检骨架）。

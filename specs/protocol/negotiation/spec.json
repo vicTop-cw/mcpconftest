@@ -1,22 +1,55 @@
-﻿{
-    "check_id":  "mcp.protocol.negotiation",
-    "category":  "protocol",
-    "title":  "协议版本协商矩阵检查",
-    "operations":  [
-                       "initialize",
-                       "tools/list"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio"
-                      ],
-    "laws":  [
-                 "version_matrix_5_protocols",
-                 "stateless_inline_negotiation_32022"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:5d2daed0366848e9c471a325a57c4982904cceedae1f2b0ee925c334d518f44d"
+{
+  "check_id": "mcp.protocol.negotiation",
+  "category": "protocol",
+  "title": "协议版本协商矩阵检查",
+  "norm": {
+    "operations": [
+      "initialize",
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "客户端请求的协议版本落在已登记版本集合内时，服务端 MUST 返回 success result，并把 result.protocolVersion 回显为该请求版本；回显值本身 MUST 也属于该版本集合。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "in",
+        "path": "response.result.protocolVersion",
+        "value": "2024-11-05,2025-03-26,2025-06-18,2025-11-25,2026-07-28"
+      },
+      {
+        "op": "ref_eq",
+        "path": "response.result.protocolVersion",
+        "ref": "request.protocolVersion"
+      }
+    ],
+    "soft": [],
+    "skip_when": "请求的版本不在登记集合内（如 1999-01-01/2099-01-01）时，正确行为是返回 error，本项的 ref_eq/in 只用于版本被支持的那一侧；2026-07-28 的内联协商由 mcp.stateless.version_negotiation 判定。"
+  },
+  "fingerprint": "sha256:d3d28bc3b9194f6a86b34a05686c073b53a7e19af79d4a52985f35ed1cd1d2a7"
 }

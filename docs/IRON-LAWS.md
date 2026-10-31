@@ -11,126 +11,202 @@ AIGC:
 
 # mcpconftest 自研铁律（IRON LAWS）
 
-> 版本：v1.0
-> 日期：2026-10-19
-> 定位：mcpconftest 是给 AI 用的协议合规验证工具，人类一般不直接看产物。因此"明面铁律"必须机器可执行、AI 可读、可自证；人类信任靠机器自证而非文档。
+> 版本：v2.0（2026-10-31，对应 mcpconftest v0.10.0；v1.0 于 2026-10-19 定稿）
+> 定位：mcpconftest 是给 AI 用的协议合规验证工具，人类一般不直接看产物。因此"明面铁律"必须机器可执行、可自证；人类信任靠机器自证而非文档。
+> **本文件只写"当场真在跑的规则"。** v1.0 里有三条声称的门禁其实不存在（L2 双端 diff、语料覆盖率阈值、`--fixture` 开关），v2.0 逐条改为可跑命令，并把不修的冲突另立台账。
+> 配套：[docs/verdict-model.md](verdict-model.md)（判定机制）、[docs/constraint-model.md](constraint-model.md)（版本/能力/状态约束）、[docs/criterion-conflicts.md](criterion-conflicts.md)（冲突台账）、[docs/contrast-cases.md](contrast-cases.md)（逐类对照案例）。
 
-本文件是 mcpconftest 的**合规判定依据**。任何检查、报告、发布行为都必须服从以下六条铁律。每条铁律包含：**定义 / 判定规则 / 自检命令 / 违反后果**。
+本文件是 mcpconftest 的**流程纪律依据**；**协议判据本身在 `specs/**/spec.json`**。
+两者冲突时规范优先（R8）。每条铁律包含：**定义 / 判定规则 / 自检命令 / 违反后果**。
 
 ---
 
 ## R1 — 失败三分（HARD / SOFT / SKIP_WITH_REASON）
 
-**定义**：检查结果不允许模糊的 "fail / skip"。失败必须分硬违（HARD）与软违（SOFT）；跳过必须带原因（SKIP_WITH_REASON），无原因的跳过是无效结果。
+**定义**：检查结果不允许模糊的 fail / skip。失败分硬违（HARD，阻断 pass 结论）与软违（SOFT，计入报告不阻断）；跳过必须带原因，无原因跳过是无效结果。
 
 **判定规则**：
-- HARD：`CheckResult.hard = true`，表示规格强制要求的性质被违反，必须阻断 pass verdict。
-- SOFT：`CheckResult.hard = false`，表示非强制的建议性偏差，计入统计但不阻断 pass verdict。
-- SKIP：`CheckResult.skip_reason` 非空才有效；为空视为无效跳过，verdict 判 inconclusive。
-- 旧构造 `CheckResult::fail` / `CheckResult::skip` 保留兼容但已标记 deprecated；新代码一律使用 `hard_fail` / `soft_fail` / `skip_with_reason`。
+- `CheckResult.hard = true` 的 Fail = HARD；`hard = false` 的 Fail = SOFT。
+- Skip 只有 `skip_reason` 非空才有效；空原因 Skip ⇒ 整轮 `inconclusive`。
+- 约束不满足（版本 / 能力 / 会话阶段 / 传输 / 后端）由 `gate_applies()` 产出带原因 Skip，**既不判 pass 也不判违规**。
+- 旧构造 `CheckResult::fail` / `::skip`（空原因）仍兼容但不得新增使用。
 
 **自检命令**：
-- `moon test src/lib --target js && moon test src/lib --target native`（types_test.mbt 覆盖三态构造与 verdict 分类）
-- `grep -rn "hard_fail\|soft_fail\|skip_with_reason" src/lib`（新代码使用三态构造）
+```bash
+moon test --target js && moon test --target native    # 40 项目测，含 hard/soft/skip 三态与判定核配对用例
+moon run cmd -- run --fixture --report temp/fx && python - <<'EOF'
+import json,sys
+r=json.load(open("temp/fx/report.json",encoding="utf-8"))
+bad=[x["name"] for x in r["results"] if x["severity"]=="skip" and not x.get("skip_reason")]
+print("unreasoned skips:", bad); sys.exit(1 if bad else 0)
+EOF
+```
 
-**违反后果**：报告 verdict 失真——存在 HARD 或无效 SKIP 仍输出 pass，属发布阻断缺陷（P0）。
+**违反后果**：存在 HARD 或无效 SKIP 仍输出 pass ⇒ 把不合格协议判成合规，发布阻断（P0）。
 
 ---
 
-## R2 — 规格即判据（报告必须携带规格联合指纹）
+## R2 — 规格即判据（报告携带**内容实算**的规格指纹）
 
-**定义**：任何报告必须声明"本次判定依据的规格版本"。判定依据 = 规格树联合指纹 + 协议版本。指纹缺失的报告是无效报告。
+**定义**：任何报告必须声明"本次判定依据哪一版规格"。依据 = 规格树联合指纹 + 观测到的协议版本。指纹缺失或与实际规则不符的报告无效。
 
 **判定规则**：
-- `specs_fingerprint()` 遍历 `specs/**/spec.json` 的 `fingerprint` 字段，按 `check_id` 排序后拼接 `check_id=fingerprint\n`，整体做 SHA-256，输出 `sha256:<hex>`。
-- `Report.spec_fingerprint` 由 `build_report` 自动填充；无法读取规格树时输出空串，且该报告不可作为"合规通过"依据。
-- JSON / Markdown / HTML 三端必须输出 `spec_fingerprint` 头；JUnit 头注释携带。
+- 每条 spec.json 的 `fingerprint` 必须等于对其 `norm + applies + decision` 规范化文本的 SHA-256（`spec_canonical_text` → `spec_fingerprint_compute`）。**不再**是"把手抄常量再哈希一次"（那是自证循环）。
+- `Report.spec_fingerprint` 由 `build_report()` 自动填充；JSON/MD/HTML 三端输出，JUnit 头注释携带。
+- `Report.protocol_version` 是判定依据版本；`Report.observed_protocol_version` 是服务器实际协商值，未观测到时显式写 `not observed`，禁止把假设当实测。
 
 **自检命令**：
-- `moon run cmd -- run --fixture --report ./mcpconftest-report && grep spec_fingerprint ./mcpconftest-report/report.json`
+```bash
+moon run cmd -- verify-specs                     # 逐条重算并比对，漂移即红（门禁 G3）
+python scripts/seal_spec_fingerprints.py          # 规则确有变更时重封指纹（取引擎输出，脚本不自算）
+```
 
-**违反后果**：报告无法复核"是哪版规格判的"，AI 篡改检查逻辑后旧报告无法追溯——合规判定依据混淆（赛事驳回点），发布阻断（P0）。
+**违反后果**：报告无法回答"是哪版判据判的" ⇒ 判据被改后旧报告不可追溯，发布阻断（P0）。
 
 ---
 
-## R3 — 实现不得超出规格（实现 ↔ 规格双向闭合）
+## R3 — 实现 ↔ 规格双向闭合（以派发点点名，不做子串匹配）
 
-**定义**：检查实现中引用的每条检查项（check_id）必须能在 `specs/**/spec.json` 中找到；规格里没有的判定 = 违规实现。反向：规格中每一条 spec.json 的 check_id 都必须在检查实现中有注册引用（存在性扫描 + 人工复核清单）。
+**定义**：每个检查在派发执行前必须点名它的 `check_id`；规格里没有的判定 = 违规实现；规格里有而从未派发的 = 未实现。
 
 **判定规则**：
-- 静态扫描 `src/lib/checks.mbt`、`src/lib/fist_ops.mbt` 中形如 `mcp.*` / `mcpcf.*` 的 check_id 字面量，逐一验证 specs 目录下存在对应 spec.json。
-- 豁免：`mcpcf.*` 为**自实现 OpsEngine（src/lib/ops_*.mbt，不依赖外部 fist-mbt 包）**的内部工具 id（ops_init/run_batch/verify/circuit/report/review/watchdog），非协议检查项，不入规格树；`scripts/verify-specs.ps1` 对 `mcpcf` 前缀按 internal 计数并跳过正向验证。
-- 反向校验 specs 全部 spec.json 的 check_id 均有代码引用；无法静态命中的动态拼接项列入人工复核清单。
-- 任一缺失项 = 校验红。
+- 绑定关系是运行期那一句：`gated_check("<check_id>", session, async fn() { check_x(session) })`（`src/lib/probe.mbt`）。
+- 正向：每个 `gated_check` 点名的 check_id 必须有 spec.json，且 `decision.hard` 非空、`applies` 存在、`norm.rule` 非空。
+- 反向：`specs/manifest.json` 登记的每个 check_id 都必须被某处 `gated_check` 派发。
+- 规格树存在但本 check_id 无 spec ⇒ 运行期判 HARD（"规格缺失，判定不可执行"）；整个规格树不可读（发行包）⇒ 不门控，不因此判违规。
+- 旧的 `mcpcf.*` 内部工具 id 不入规格树（自实现 OpsEngine 工具面，非协议检查项）。
 
 **自检命令**：
-- `pwsh ./scripts/verify-specs.ps1`（实现 ↩ 规格双向闭合扫描）
+```bash
+pwsh -File scripts/verify-specs.ps1     # 双向闭合 + 判据/约束字段齐备（门禁 G7）
+moon run cmd -- list-checks | head -3   # 28 项，逐项带指纹
+```
 
-**违反后果**：检查项与规格脱节，可能出现"规格没有的判定"或"规格要求的检查没实现"，合规结论不可信（P0）。
+**违反后果**：出现"规格没有的判定"或"规格要求的检查没实现"，合规结论不可信（P0）。
 
 ---
 
-## R4 — 改一验三（发布前置三重门禁）
+## R4 — 改一验三（判据变更的三重前置门）
 
-**定义**：检查项变更必须同时通过三扇门，缺一即发布红：
-1. 双端测试全绿（js + native）；
-2. 新旧 spec 指纹 diff 留痕（`specs_fingerprint` 变化可审计）；
-3. 语料正反例齐全（corpus 覆盖率达标，发布 ≥80%）。
+**定义**：改动 `specs/`、`corpus/` 或判定逻辑，必须同时过三扇门，缺一即发布红：
+1. 双端静态检查与单测全绿（js + native）；
+2. 规格指纹重封且无漂移；
+3. 对照案例执行门全对（每类合法侧判合法、违规侧判违规）。
 
-**判定规则**：
-- 发布 job 先跑 `moon test` js/native → `verify-specs.ps1`（含 R3）→ `verify-corpus.ps1`（≥80%）→ fixture 快照 diff；任一失败即红。
-- 指纹变化必须伴随显式说明（提交信息或变更记录）。
+**判定规则**：由 `scripts/ci.sh` 与 `scripts/verify-iron-laws.ps1` 承担，且**这两者都在 CI 里跑**（v1.0 曾声称由 `ci.sh` 承担而实际未跑相应脚本）。`ci.sh` 使用 `set -euo pipefail`，不再用管道或 `|| true` 吞退出码。
 
 **自检命令**：
-- `pwsh ./scripts/ci.sh`（或 CI：GitHub Actions `iron-laws` job / GitCode 工作流）
+```bash
+bash scripts/ci.sh
+pwsh ./scripts/verify-iron-laws.ps1
+```
 
-**违反后果**：未经三验的检查项变更直接发布，规格漂移与回归风险无人为可控（P0）。
+**违反后果**：未经三验的判据变更直接发布，规格漂移与回归失控（P0）。
 
 ---
 
-## R5 — 验证器被验证（fixture 预期快照）
+## R5 — 验证器被验证（fixture 预期快照 + 指纹锁定）
 
-**定义**：mcpconftest 自身的 fixture 自检结果必须与预期快照一致。预期数变化必须显式声明（提交快照变更），禁止静默漂移。
+**定义**：mcpconftest 自身的检出能力必须与已声明的预期一致；预期变化只能显式提交，禁止静默漂移。
 
 **判定规则**：
-- fixture 实跑结果（pass/fail/skip/warn 计数与关键检查项名单）与 `scripts/fixture-expected.json` diff，不一致即红。
-- 确需改变预期时，必须显式提交快照变更，人工可审。
+- 实跑 `--fixture` 的 `verdict` 与 pass/fail/skip/warn 计数与 `scripts/fixture-expected.json` 逐项 diff；
+- 快照同时钉住**规格联合指纹**：判据一变而快照未更新 ⇒ 红（把"结果符合预期"与"哪版判据得出的"绑定）；
+- `note` 字段必须写明本轮为什么变了（破坏性判据修正的逐项理由）；
+- fixture 模式 `--fixture` 的 `GATE:` 判的是**探测器自检轴**（轴1），其 `AXIS2-CONFORMANCE` 读到 NON-COMPLIANT 是预期，不是失败。
 
 **自检命令**：
-- `pwsh ./scripts/verify-iron-laws.ps1 --fixture`（fixture 快照 diff，阶段 3 充实）
-- 当前基线：fixture 38/58 pass、15 fail、5 skip（阶段 1 后以实测快照为准）
+```bash
+moon run cmd -- run --fixture --report temp/fx   # 轴1 MATCHED ⇒ 退出码 0
+pwsh -File scripts/verify-fixture.ps1 -ReportJson temp/fx/report.json -ExpectedJson scripts/fixture-expected.json
+```
+当前基线：`37 pass / 16 fail / 5 skip / 0 warn，total 58，verdict=fail`（v0.9.0 的 38/15 因 C3/C4/C6 三处判据向规范对齐而变，见台账第 3 节）。
 
-**违反后果**：验证器自身回归而无人察觉，工具从"合规验证器"退化为"输出生成器"（P0）。
+**违反后果**：验证器自己退化成"输出生成器"而无人察觉（P0）。
 
 ---
 
-## R6 — <100% 不标记完成（强制 verdict 闸门）
+## R6 — 结论三态 + 退出码契约（<100% 不标记完成）
 
-**定义**：结论必须三态：`pass` / `fail` / `inconclusive`。存在 HARD 失败或无理由 SKIP 时，绝不输出 pass。
+**定义**：整轮结论只能取 `pass` / `fail` / `inconclusive`，并且各自对应固定退出码。**没判定出东西永远不算通过。**
 
-**判定规则**：
-- `Report::verdict()`：存在 `hard=true` 的 Fail → `"fail"`；否则存在 Skip 且 `skip_reason` 为空 → `"inconclusive"`；否则 → `"pass"`。
-- JSON / MD 报告输出 `verdict` 字段；CLI `run` 结束打印 `VERDICT: <pass|fail|inconclusive>`。
-- verdict != `pass` 时 CLI 退出码非 0（`cli_exit(1)`）。
+**判定规则**（`Report::verdict()` 的求值次序）：
+1. 结果集为空 ⇒ `inconclusive`；
+2. 存在 `session.not_established`（会话未建立）⇒ `inconclusive`；
+3. 存在 HARD Fail ⇒ `fail`；
+4. 存在空原因 Skip ⇒ `inconclusive`；
+5. 其余 ⇒ `pass`。
+
+退出码：`0` GATE PASS｜`1` GATE FAIL｜`2` CLI ERROR｜`3` INCONCLUSIVE。
 
 **自检命令**：
-- `moon run cmd -- run --fixture --report ./mcpconftest-report; echo $LASTEXITCODE`（fixture 含硬违 → VERDICT: fail、退出码 1）
-- `grep verdict ./mcpconftest-report/report.json`
+```bash
+moon run cmd -- run --server mcpconftest-no-such-binary; echo "expect 3, got $?"   # 不可判定不得当通过
+moon run cmd -- run --fixture; echo "expect 0, got $?"                              # 自检轴
+```
 
-**违反后果**：存在硬违或无理由 skip 仍输出"通过"，AI 将不合格协议判为合规——信任崩塌（P0）。
+**违反后果**：探测侧失败被写成服务器违规（v0.9.0 实测一次产出 31 条假违规），或空运行被读成合规 ⇒ 信任崩塌（P0）。
 
 ---
 
-## 自检命令总览（一键自检）
+## R7 — 结论必须带轴名（禁止无轴的"全绿"）
+
+**定义**：任何一次运行只允许两条各自命名的结论轴；任何"绿/通过"字样必须指明是哪一条轴绿。
+
+**判定规则**：
+- 轴1 `AXIS1-SELFTEST`：探测器自检（`MATCHED` / `MISMATCHED` / `NOT-APPLICABLE`）；
+- 轴2 `AXIS2-CONFORMANCE`：服务器合规（`COMPLIANT` / `NON-COMPLIANT (n HARD)` / `INCONCLUSIVE (n 未判定)`）；
+- 汇总只有一行 `GATE: PASS|FAIL|INCONCLUSIVE`，其含义由当轮模式唯一决定；
+- 字符串 `ALL GREEN` 不得再出现在 CLI 输出中（v0.9.0 用它同时表示两轴，导致"横幅说绿、退出码说失败"）。
+
+**自检命令**：门禁 G6 直接断言以上四点（`scripts/verify-iron-laws.ps1`），`scripts/ci.sh` 的"判定轴回归门"在 Linux job 上复跑一遍。
+
+**违反后果**：门禁使用者把"探测能力自检通过"读成"被测服务器合规"，即本次赛事初审指出的实质冲突（P0）。
+
+---
+
+## R8 — 目标规范优先，冲突入账不静默
+
+**定义**：自研铁律管流程，不管协议内容。协议内容以 MCP 规范（当前判定依据：2026-07-28）为准。两者冲突时**规范优先**，且冲突必须登记。
+
+**判定规则**：
+- 每条冲突在 [docs/criterion-conflicts.md](criterion-conflicts.md) 有一行：规范怎么说 / 代码怎么做 / 裁决 / 落点；
+- 已修条目（C1–C15）按 R5 显式改快照 + L5 示警；
+- 入账不修条目（K1–K4）必须说明"为什么不当场改"，并保证现状不假绿（弱判据只能导致 Fail + 证据，或带原因 Skip，绝不静默 Pass）；
+- **禁止为了变绿而**：删对照案例、把 HARD 子句降为 SOFT、新增无原因 skip、在用例文件里写期望、或放宽 `verify-*` 门禁本身。
+
+**自检命令**：
+```bash
+moon run cmd -- verify-corpus   # 判据若被改弱，违规侧立刻判不成 fail（门禁 G4）
+```
+
+**违反后果**：判据与规范长期背离且无人知情，工具从"合规验证器"退化为"给自己盖章"（P0）。
+
+---
+
+## 门禁步骤总览（一键自检）
 
 ```powershell
 pwsh ./scripts/verify-iron-laws.ps1
 ```
 
-verify-iron-laws.ps1 全量门禁已接通（2026-10-23 打磨）：L0 文档存在性、L1 六条铁律完整、L2 每条铁律含自检命令、L3 specs 规格树存在、L4 R2/R6 指纹与 verdict 预检（fixture 实跑）、L5 R3 实现↔规格双向闭合（verify-specs.ps1）、L6 R5 fixture 快照 diff（verify-fixture.ps1，含 R1 skip_reason 非空检查）。R4 三重门禁由 scripts/ci.sh 承担（双端 moon check/test + R5 fixture diff + verify-specs）。
+| 步骤 | 对应铁律 | 实际做的事（都能失败） |
+|---|---|---|
+| G1 ×2 | R4 | `moon check --target js` / `--target native`，取退出码且输出不得含 `Error:` |
+| G2 ×2 | R4 | `moon test --target js` / `--target native`，退出码 0 且 `failed: 0` |
+| G3 | R2 | `moon run cmd -- verify-specs`：指纹对规则内容实算，漂移即红 |
+| G4 | R8/R1 | `moon run cmd -- verify-corpus`：56 条对照案例逐条判对并点名命中子句 |
+| G5 | R5 | `moon run cmd -- run --fixture` 退出码 0（轴1）+ `verify-fixture.ps1` 快照与指纹 diff |
+| G6 | R7/R6 | 断言分轴结论行存在、`ALL GREEN` 不复现、不可达服务器 ⇒ `GATE: INCONCLUSIVE` 且退出码 3 |
+| G7 | R3 | `verify-specs.ps1`：派发点 ↔ 规格双向闭合 |
+| G8 | R4 | 同一批对照案例在 js 与 native 汇总读数非空且逐字相同（双端共识） |
+
+CI 落点：`.github/workflows/ci.yml` 与 `.gitcode/workflows/ci.yml` 的 `iron-laws` job 跑 `verify-iron-laws.ps1`，
+`spec-gates` job 跑 `verify-specs` + `verify-corpus`，`e2e` job 跑 `bash scripts/ci.sh`。
 
 ## 版本与维护
 
-- 铁律变更本身必须走评审：修改本文需同时更新 `scripts/verify-iron-laws.ps1` 与发布门禁，任何一条铁律不可在无自检命令的情况下存在。
-- 本文 v1.0 对应实施计划 v1.0（2026-10-19 用户批准）。
+- 修改本文件必须同步 `scripts/verify-iron-laws.ps1` 的步骤说明；任何一条铁律不可在没有可跑自检命令的情况下存在。
+- v2.0（2026-10-31）：新增 R7（轴名）与 R8（规范优先）；R2 指纹改为内容实算；R3 绑定改为派发点点名；R4/R5 门禁真正进 CI；删除 v1.0 中三条并无实现对应的声称（L2 双端 diff、语料 80% 阈值、`--fixture` 开关）。
+- 本文 v2.0 对应 mcpconftest v0.10.0。
 *（内容由AI生成，仅供参考）*

@@ -2,19 +2,58 @@
   "check_id": "mcp.prompts.list",
   "category": "prompts",
   "title": "prompts/list schema 检查",
-  "operations": [
-    "prompts/list"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "prompt_name_mandatory"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:404a6d3c4fbf819705dd35528ac4494f2ada8b18709f5ecf3dbdbc319c0ce325",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "prompts/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "声明 prompts 能力后，prompts/list 的成功结果 MUST 含 result.prompts 数组，其中每个 Prompt MUST 含非空字符串 name。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "prompts",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.prompts"
+      },
+      {
+        "op": "all_items_have",
+        "path": "response.result.prompts",
+        "field": "name"
+      },
+      {
+        "op": "all_items_op",
+        "path": "response.result.prompts",
+        "field": "name",
+        "sub_op": "nonempty"
+      }
+    ],
+    "soft": [],
+    "skip_when": "响应为 error（服务端未声明 prompts 能力）时无 schema 可判定；空 prompts 数组合法，逐条算子按空真成立。 服务器未在 initialize/server/discover 的 result.capabilities 中声明 prompts 能力时，本项不可判定（规范允许不实现），记 SKIP_WITH_REASON。"
+  },
+  "fingerprint": "sha256:af9965a5628575ea350d6d2fcc07a2f3a9bbc0a343a503f90f76a996508498e4"
 }

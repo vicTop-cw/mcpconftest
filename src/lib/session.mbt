@@ -17,12 +17,81 @@ pub(all) enum Transport {
 }
 
 ///|
-/// A running session (stdio or WebSocket).
+/// A running session (stdio or WebSocket). The three `observe` fields are what
+/// makes the state/version/capability constraints in `specs/**/spec.json`
+/// executable: `phase` is the session state machine position,
+/// `negotiated_revision` is the protocol version the server actually agreed
+/// to, and `declared_capabilities` is the capability object the server
+/// published. Checks consult them through `gate_applies` before running.
 pub(all) struct Session {
   mut next_id : Int32
   mut alive : Bool
   mut handle_id : Int32
   mut transport : Transport
+  mut phase : String
+  mut negotiated_revision : String
+  mut declared_capabilities : Json
+}
+
+///|
+/// Session phase texts used by `applies.phase` in the specs.
+pub fn phase_pre_initialize() -> String { "pre_initialize" }
+
+///|
+pub fn phase_post_initialize() -> String { "post_initialize" }
+
+///|
+pub fn phase_post_initialized() -> String { "post_initialized" }
+
+///|
+/// Transport name as recorded in `applies.transport`.
+pub fn Session::transport_text(self : Session) -> String {
+  match self.transport {
+    Stdio => "stdio"
+    WebSocket => "websocket"
+  }
+}
+
+///|
+/// Record what the server announced in an initialize / server/discover result:
+/// protocol version, capability object, and the phase advance.
+pub fn Session::observe_announcement(self : Session, resp : Json) -> Unit {
+  match resp {
+    Json::Object(top) =>
+      match top.get("result") {
+        Some(Json::Object(r)) => {
+          match r.get("protocolVersion") {
+            Some(Json::String(v)) => self.negotiated_revision = v
+            _ => ()
+          }
+          match r.get("capabilities") {
+            Some(c) => self.declared_capabilities = c
+            None => ()
+          }
+          self.phase = phase_post_initialize()
+        }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Advance the session state after notifications/initialized has been sent.
+pub fn Session::mark_initialized(self : Session) -> Unit {
+  self.phase = phase_post_initialized()
+}
+
+///|
+/// The constraint context of this session, for `gate_applies`.
+pub fn Session::probe_context(self : Session) -> ProbeContext {
+  {
+    revision: self.negotiated_revision,
+    declared_capabilities: self.declared_capabilities,
+    phase: self.phase,
+    transport: self.transport_text(),
+    backend: backend_name(),
+  }
 }
 
 ///|
@@ -34,14 +103,30 @@ pub async fn Session::new(cmd : String) -> Session {
     argv.push(p.to_owned())
   }
   let handle_id = io_spawn(argv, ".") catch { _ => -1 }
-  { next_id: 1, alive: handle_id >= 0, handle_id, transport: Stdio, }
+  {
+    next_id: 1,
+    alive: handle_id >= 0,
+    handle_id,
+    transport: Stdio,
+    phase: phase_pre_initialize(),
+    negotiated_revision: "",
+    declared_capabilities: Json::null(),
+  }
 }
 
 ///|
 /// Connect to a WebSocket MCP server.
 pub async fn Session::new_ws(url : String) -> Session {
   let handle_id = io_ws_connect(url) catch { _ => -1 }
-  { next_id: 1, alive: handle_id >= 0, handle_id, transport: WebSocket, }
+  {
+    next_id: 1,
+    alive: handle_id >= 0,
+    handle_id,
+    transport: WebSocket,
+    phase: phase_pre_initialize(),
+    negotiated_revision: "",
+    declared_capabilities: Json::null(),
+  }
 }
 
 ///| Inject the default per-request self-description into params. 2026-07-28

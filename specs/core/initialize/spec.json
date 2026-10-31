@@ -2,24 +2,63 @@
   "check_id": "mcp.core.initialize",
   "category": "core",
   "title": "initialize 握手检查",
-  "operations": [
-    "initialize",
-    "server_info",
-    "protocol_version"
-  ],
-  "preconditions": [
-    "server_is_stdio",
-    "config_loaded"
-  ],
-  "laws": [
-    "jsonrpc_2.0_mandatory",
-    "server_info_mandatory",
-    "protocol_version_mandatory"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:815d5f0ceb84217cbcfa58b3fd288acf0e5cdbead9435303a81cc5f13007898c",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "initialize",
+      "notifications/initialized"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "握手响应必须是 JSON-RPC 2.0 的 success 响应：MUST 给出 result.serverInfo（含非空 name 与 version），并 MUST 给出 result.protocolVersion，其值必须是已登记的协议版本之一且等于客户端请求的版本。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "pre_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error",
+        "path": ""
+      },
+      {
+        "op": "nonempty",
+        "path": "response.result.serverInfo.name"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.result.serverInfo.version"
+      },
+      {
+        "op": "in",
+        "path": "response.result.protocolVersion",
+        "value": "2024-11-05,2025-03-26,2025-06-18,2025-11-25,2026-07-28"
+      },
+      {
+        "op": "ref_eq",
+        "path": "response.result.protocolVersion",
+        "ref": "request.protocolVersion"
+      }
+    ],
+    "soft": [],
+    "skip_when": "响应为 -32601 且 error.message 声明服务端只讲 2026-07-28（握手已被该版本移除）时，本项不可判定，改由 mcp.stateless.discover 判定；notifications/initialized 能否被接受不体现在单条响应记录里，由实探另行记录。"
+  },
+  "fingerprint": "sha256:d96a6b5588734e2dbbb8571f1cc20dd99bce94571b1e871929011db73b88eb6d"
 }

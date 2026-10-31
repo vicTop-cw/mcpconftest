@@ -49,21 +49,28 @@ powershell -ExecutionPolicy Bypass -File scripts\blackbox\release_zip.ps1
 再本地安装：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\blackbox\install_onecmd.ps1 -Version 0.9.0 -LocalZip _release\mcpconftest-js-v0.8.0.zip
+powershell -ExecutionPolicy Bypass -File scripts\blackbox\install_onecmd.ps1 -Version 0.10.0 -LocalZip _release\mcpconftest-js-v0.10.0.zip
 ```
 
 ```bash
-MCP_LOCAL_ZIP=_release/mcpconftest-js-v0.8.0.zip bash scripts/blackbox/install.sh
+MCP_LOCAL_ZIP=_release/mcpconftest-js-v0.10.0.zip bash scripts/blackbox/install.sh
 ```
 
 ## 安装后
 
 ```bash
-mcpconftest version        # mcpconftest v0.9.0
-mcpconftest list-checks    # 列出全部检查类别
-mcpconftest run --fixture  # 对内建 fixture 全量探测（38/58 pass, 15 fail 为预期违规）
-mcpconftest serve          # 以 MCP server 形态启动（stdio），暴露 version / run_probe / list_checks 三个工具
+mcpconftest version        # mcpconftest v0.10.0 backend=js
+mcpconftest list-checks    # 列出全部检查项（28 项，由 specs/ 装配）
+mcpconftest run --fixture  # 内建 fixture 自检：37/58 pass、16 fail 是样本的故意违规；
+                           # 自检轴 GATE: PASS 且退出码 0，合规轴仍读 NON-COMPLIANT
+mcpconftest verify-specs   # 规格内容指纹实算（L4），漂移即退出码 1
+mcpconftest verify-corpus  # 56 条合法/违规对照案例执行判对（L3）
+mcpconftest serve          # 以 MCP server 形态启动（stdio），暴露 run_probe / list_checks /
+                           # version / explain_check 四个原生工具
 ```
+
+退出码契约（`--fixture` / `--server` / `verify-*` 共用）：`0` GATE PASS · `1` GATE FAIL ·
+`2` CLI ERROR · `3` INCONCLUSIVE（连不上、判不出来 ⇒ 不可判定，**不得当通过**）。
 
 安装位置与注册项：
 
@@ -120,13 +127,18 @@ moon build --target native --release
 
 ## MCP 化（库即 MCP server）
 
-`mcpconftest serve` 以 MCP server 形态启动（stdio 传输），向客户端暴露三个工具：
+`mcpconftest serve` 以 MCP server 形态启动（stdio 传输），向客户端暴露四个原生工具：
 
 | 工具 | 作用 |
 |---|---|
-| `version` | 报告 mcpconftest 版本 |
 | `run_probe` | 对指定 MCP server 执行协议合规探测（参数：servers / report_dir / junit） |
-| `list_checks` | 列出全部检查类别 |
+| `list_checks` | 列出全部检查项（28 项，与 CLI `list-checks` 同源，由 specs/ 装配） |
+| `version` | 报告 mcpconftest 版本 |
+| `explain_check` | 按 `check_id` 返回该项在规格里的判定机制（依据 / 约束 / HARD·SOFT 子句 / 三分出口），与 CLI `explain-check` 同源 |
+
+另有自实现 OpsEngine 的 `mcpcf.*` 七件内部工具（`ops_init` / `run_batch` / `verify` /
+`watchdog` / `report` / `circuit` / `review`）：它们是运维内部工具，不是协议检查项，
+不入规格树、不出现在 `list_checks` 里。
 
 按 2026-07-28 无状态协议实现：initialize 被正确移除（返回 -32601），
 tools/list 正常分发。任何支持 stdio MCP 的客户端可直接拉起：
@@ -148,7 +160,7 @@ fist version              # FIST-Mbt v0.3.6（moon.mod version 单一真源）
 mcpconftest 安装器末尾的自检输出与之一致：
 
 ```
-[ok] mcpconftest (PATH) → mcpconftest v0.9.0  <-- mcpconftest 命令已注册
+[ok] mcpconftest (PATH) → mcpconftest v0.10.0  <-- mcpconftest 命令已注册
 ```
 
 即"一行命令安装和注册"验收标准：**shim 四件齐 + 用户级 PATH 已注册 + 命令可从 PATH 解析并输出版本**。
@@ -156,8 +168,9 @@ mcpconftest 安装器末尾的自检输出与之一致：
 ## 发布流程
 
 1. 更新 `moon.mod` 的 `version`（并同步 `scripts/blackbox/install_onecmd.ps1` 的
-   `$script:EmbeddedVersion` 与 `install.sh` 的 `EMBEDDED_VERSION`）。
-2. 打包发行资产：
+   `$script:EmbeddedVersion` 与 `install.sh` 的 `EMBEDDED_VERSION`——内嵌值只在所有外部源
+   不可达时兜底，v0.10.0 打包时仍为 `0.8.0`，属发布前必须同步的一项）。
+2. 打包发行资产（`release_zip.*` 会先跑 `scripts/verify-iron-laws.ps1` 铁律门，红则不出包）：
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\blackbox\release_zip.ps1

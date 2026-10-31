@@ -2,20 +2,63 @@
   "check_id": "mcp.tools.list",
   "category": "tools",
   "title": "tools/list 工具 schema 检查",
-  "operations": [
-    "tools/list"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "tool_name_mandatory",
-    "tool_description_mandatory"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:8cbfd1c61fb27e0c9b9048d56c9017af1de60b88146e281fda5a38888b61ee28",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "tools/list 的成功结果 MUST 含 result.tools 数组，其中每个 Tool 对象 MUST 含非空字符串 name，并 MUST 含 description（本项目按规范推荐把 description 当作必填字段判定）。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "tools",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.tools"
+      },
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "name"
+      },
+      {
+        "op": "all_items_op",
+        "path": "response.result.tools",
+        "field": "name",
+        "sub_op": "nonempty"
+      },
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "description"
+      }
+    ],
+    "soft": [],
+    "skip_when": "响应为 error（服务端未实现 tools/list 或未声明 tools 能力）时本项无 schema 可判定；空 tools 数组是合法结果，所有逐条算子按空真成立。inputSchema 在本版本仍是推荐而非必填，其必填化由 2026-07-28 的 mcp.stateless.schema_2020_12 判定。 服务器未在 initialize/server/discover 的 result.capabilities 中声明 tools 能力时，本项不可判定（规范允许不实现），记 SKIP_WITH_REASON。"
+  },
+  "fingerprint": "sha256:37d2ddb58ade0fd802a200f6a3c1141db87cdcf200c6598707f94052590e96c2"
 }

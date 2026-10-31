@@ -2,19 +2,46 @@
   "check_id": "mcp.transport.ping",
   "category": "transport",
   "title": "ping 保活检查",
-  "operations": [
-    "ping"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "ping_must_succeed"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:cb3dac0c70f207979b7d2315ed116db46e00e5024c8404435a53d4f346095a0e",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "ping"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25"
+    ],
+    "seps": [],
+    "rule": "在仍保留 ping 方法的协议版本里，服务端 MUST 对 ping 请求返回 JSON-RPC 2.0 的 success result（可为空对象），MUST NOT 返回 error 或让请求超时。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result"
+      }
+    ],
+    "soft": [],
+    "skip_when": "会话协商到 2026-07-28（该版本移除 ping，服务端以 -32601 拒绝是合法行为）时本项不可判定，活性改由 mcp.transport.keepalive 判定；判定核没有「版本上限」表达，只能由 skip 说明。"
+  },
+  "fingerprint": "sha256:ba0cc1339e0a4661747646985e562d20be64705ebdedc9d609676d812e1aa071"
 }

@@ -1,24 +1,55 @@
-﻿{
-    "check_id":  "mcp.stateless.discover",
-    "category":  "stateless",
-    "title":  "server/discover 无状态能力发现检查",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:496c25d728d6f9bfd620e5d110b487b2a3ce05414a294a38f78be99f65991a38"
+{
+  "check_id": "mcp.stateless.discover",
+  "category": "stateless",
+  "title": "server/discover 无状态能力发现检查",
+  "norm": {
+    "operations": [
+      "server/discover"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2575"
+    ],
+    "rule": "2026-07-28 服务端 MUST 实现 server/discover：响应 MUST 是 success result，其中 MUST 含非空 supportedVersions 数组与 capabilities 对象，MUST NOT 以 -32601 拒绝该方法。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.result.supportedVersions"
+      },
+      {
+        "op": "present",
+        "path": "response.result.capabilities"
+      }
+    ],
+    "soft": [
+      {
+        "op": "present",
+        "path": "response.result.serverInfo"
+      }
+    ],
+    "skip_when": "会话协商结果早于 2026-07-28 时由 applies.min_revision 门控为 SKIP_WITH_REASON；2026-07-28 允许 serverInfo 位于 result._meta[\"io.modelcontextprotocol/serverInfo\"]，判定核不能表达「两处之一」的选言，故 serverInfo 只作 SOFT 提示。"
+  },
+  "fingerprint": "sha256:ea312fda0f259be9c82eaefb25d949aae6a31273d10665f31a855f4d833d7d5b"
 }

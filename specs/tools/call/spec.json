@@ -2,19 +2,53 @@
   "check_id": "mcp.tools.call",
   "category": "tools",
   "title": "tools/call 错误路径检查",
-  "operations": [
-    "tools/call"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "unknown_tool_must_error_32601"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:ba8e614903ee2e6c445677e54c4d0b70f35b62adca184365e6aebb2897bb5280",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "tools/call"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "调用不存在的工具 MUST 返回 JSON-RPC error 对象且 error.code 为 -32601（Method Not Found），MUST NOT 返回 success result，也 MUST NOT 用其它自定义码替代。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32601"
+      }
+    ],
+    "soft": [
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      }
+    ],
+    "skip_when": "探测的工具名由本工具固定生成为不存在的 __mcpconftest_nonexistent__；若服务端把该名字实现为真实工具，则本项观察不到未知工具路径，不可判定。"
+  },
+  "fingerprint": "sha256:fd54e5346d8955b9eb0e5bc187a0a3fae4d19a8e560d35ad3b1eb8e9e7628abf"
 }

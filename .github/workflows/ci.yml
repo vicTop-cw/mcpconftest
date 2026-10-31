@@ -29,41 +29,44 @@ jobs:
       - name: moon test (${{ matrix.target }})
         run: moon test --target ${{ matrix.target }}
 
-  e2e:
+  spec-gates:
     runs-on: ubuntu-latest
     needs: [check, unit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moonbitlang/setup-moonbit@v1
+      - name: L4 spec fingerprint recomputed from rule content
+        run: moon run cmd -- verify-specs
+      - name: L3 contrast-case replay (legal judged legal, violating judged violating)
+        run: moon run cmd -- verify-corpus
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [check, unit, spec-gates]
     steps:
       - uses: actions/checkout@v4
       - uses: moonbitlang/setup-moonbit@v1
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run local CI gate (moon check + moon test + e2e fixture)
+      - name: Full local CI gate (scripts/ci.sh, every step fail-capable)
         run: bash scripts/ci.sh
 
   iron-laws:
     runs-on: windows-latest
-    needs: [check, unit]
+    needs: [check, unit, spec-gates]
     steps:
       - uses: actions/checkout@v4
       - uses: moonbitlang/setup-moonbit@v1
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Build js backend (for list-checks)
-        run: moon build --target js
-      - name: R3 - spec<->impl bidirectional closure
-        run: pwsh -File scripts/verify-specs.ps1
-      - name: R4 - corpus coverage
-        run: pwsh -File scripts/verify-corpus.ps1
-      - name: R5 - fixture snapshot diff
-        run: |
-          moon run cmd -- run --fixture --report ./fixture-report || true
-          pwsh -File scripts/verify-fixture.ps1 -ReportJson ./fixture-report/report.json -ExpectedJson scripts/fixture-expected.json
+      - name: Iron-law gate suite G1-G8 (both targets, incl. verdict-axis regression)
+        run: pwsh -File scripts/verify-iron-laws.ps1
 
   release-build:
     runs-on: ubuntu-latest
-    needs: [check, unit]
+    needs: [check, unit, spec-gates, e2e, iron-laws]
     steps:
       - uses: actions/checkout@v4
       - uses: moonbitlang/setup-moonbit@v1

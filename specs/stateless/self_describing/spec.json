@@ -1,24 +1,59 @@
-﻿{
-    "check_id":  "mcp.stateless.self_describing",
-    "category":  "stateless",
-    "title":  "每请求自描述 _meta 检查",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:fb369c5953eea41685903ea6f0bde26feaaa0f820cae7f0b14ec7e18de73bb2e"
+{
+  "check_id": "mcp.stateless.self_describing",
+  "category": "stateless",
+  "title": "每请求自描述 _meta 检查",
+  "norm": {
+    "operations": [
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2575"
+    ],
+    "rule": "2026-07-28 无状态模式下每个请求 MUST 自带 _meta 里的 io.modelcontextprotocol/protocolVersion、clientInfo 与 clientCapabilities；缺少自描述信息的请求 MUST 以 -32602（Invalid Params）拒绝，服务端 MUST NOT 依据历史会话推断客户端版本与能力。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "implies",
+        "if": "absent|request._meta.io.modelcontextprotocol/protocolVersion",
+        "then": "eq|response.error.code|-32602"
+      },
+      {
+        "op": "implies",
+        "if": "absent|request._meta.io.modelcontextprotocol/clientInfo",
+        "then": "eq|response.error.code|-32602"
+      },
+      {
+        "op": "implies",
+        "if": "absent|request._meta.io.modelcontextprotocol/clientCapabilities",
+        "then": "eq|response.error.code|-32602"
+      },
+      {
+        "op": "implies",
+        "if": "present|request._meta.io.modelcontextprotocol/protocolVersion",
+        "then": "no_error|response|"
+      }
+    ],
+    "soft": [],
+    "skip_when": "响应完全没有 error 也没有 result（传输中断）时不可判定；带完整 _meta 的请求仍可能因其它合法原因报错，此时由对应方法自身的检查判定，本项的 no_error 蕴含式会记为违规并需人工复核。"
+  },
+  "fingerprint": "sha256:b2b456cd60a31fe56732d1e8549e36a0bd5293dd2605190ccc3b778ce0e1d792"
 }

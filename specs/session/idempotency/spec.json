@@ -2,20 +2,60 @@
   "check_id": "mcp.session.idempotency",
   "category": "session",
   "title": "重复请求幂等性检查",
-  "operations": [
-    "tools/list",
-    "resources/list"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "identical_request_identical_result"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:6a3bc37f508c0437bdb081765f746536e299517b755c739976cdcfbd4cca78a2",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "tools/list",
+      "resources/list",
+      "prompts/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "列举类只读请求 MUST 不改变服务端状态：其结果里的每个条目都必须是可重复得到的完整条目（Tool 条目 MUST 声明 inputSchema），否则重复列举必然返回不同结果。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.tools"
+      },
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "inputSchema"
+      }
+    ],
+    "soft": [
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "name"
+      }
+    ],
+    "skip_when": "判定核一次只回放一条 request/response 记录，无法表达两次调用 result 的逐字相等；跨调用比较只存在于实探（同一 tools/list 连发两次后比对），单条记录只能判定其自洽性。"
+  },
+  "fingerprint": "sha256:54f0ff198870aaced44f77d2053cb18efe09cec537628f55807f7ae381f9c5e6"
 }

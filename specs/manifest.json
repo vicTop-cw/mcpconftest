@@ -2,141 +2,141 @@
   {
     "check_id": "mcp.core.initialize",
     "category": "core",
-    "fingerprint": "sha256:815d5f0ceb84217cbcfa58b3fd288acf0e5cdbead9435303a81cc5f13007898c"
+    "fingerprint": "sha256:d96a6b5588734e2dbbb8571f1cc20dd99bce94571b1e871929011db73b88eb6d"
   },
   {
     "check_id": "mcp.core.capabilities",
     "category": "core",
-    "fingerprint": "sha256:8637b22db2ba0327f849f5a98bfcc43b0e120c5c0ff896223fc29832f87304ae"
+    "fingerprint": "sha256:8742001616b7a1eec07178d2a38a7ed2df816a2bd4ccc7242a1111a49082910b"
   },
   {
     "check_id": "mcp.tools.list",
     "category": "tools",
-    "fingerprint": "sha256:8cbfd1c61fb27e0c9b9048d56c9017af1de60b88146e281fda5a38888b61ee28"
+    "fingerprint": "sha256:37d2ddb58ade0fd802a200f6a3c1141db87cdcf200c6598707f94052590e96c2"
   },
   {
     "check_id": "mcp.tools.call",
     "category": "tools",
-    "fingerprint": "sha256:ba8e614903ee2e6c445677e54c4d0b70f35b62adca184365e6aebb2897bb5280"
+    "fingerprint": "sha256:fd54e5346d8955b9eb0e5bc187a0a3fae4d19a8e560d35ad3b1eb8e9e7628abf"
   },
   {
     "check_id": "mcp.session.notifications",
     "category": "session",
-    "fingerprint": "sha256:c3605f1be7e38ff281aa74ff6f6e0084285de923982b07424121e65252da1cba"
+    "fingerprint": "sha256:1a804e2bf242cdb4d3fc3750003e2617249aefc5bd27b11377b09f3c24826c31"
   },
   {
     "check_id": "mcp.session.idempotency",
     "category": "session",
-    "fingerprint": "sha256:6a3bc37f508c0437bdb081765f746536e299517b755c739976cdcfbd4cca78a2"
+    "fingerprint": "sha256:54f0ff198870aaced44f77d2053cb18efe09cec537628f55807f7ae381f9c5e6"
   },
   {
     "check_id": "mcp.resources.list",
     "category": "resources",
-    "fingerprint": "sha256:deb9a7a2512fca7c263b81b2332729c815323347e3be1581f06c87271097a9f8"
+    "fingerprint": "sha256:3453b4765a9702d636fda2f0b68e1086318a6b397bf70d8c1a9f16be7355531b"
   },
   {
     "check_id": "mcp.resources.read_error",
     "category": "resources",
-    "fingerprint": "sha256:8c5fcd90bb5991289c973e2719765219ec9a3c037fae275d433724f1386e579e"
+    "fingerprint": "sha256:006aada8309cfff2067322a8375135dcd183783ee0e196edfc9bb306eb4cd2f6"
   },
   {
     "check_id": "mcp.prompts.list",
     "category": "prompts",
-    "fingerprint": "sha256:404a6d3c4fbf819705dd35528ac4494f2ada8b18709f5ecf3dbdbc319c0ce325"
+    "fingerprint": "sha256:af9965a5628575ea350d6d2fcc07a2f3a9bbc0a343a503f90f76a996508498e4"
   },
   {
     "check_id": "mcp.transport.ping",
     "category": "transport",
-    "fingerprint": "sha256:cb3dac0c70f207979b7d2315ed116db46e00e5024c8404435a53d4f346095a0e"
+    "fingerprint": "sha256:ba0cc1339e0a4661747646985e562d20be64705ebdedc9d609676d812e1aa071"
   },
   {
     "check_id": "mcp.transport.keepalive",
     "category": "transport",
-    "fingerprint": "sha256:2ac0cadfb3553b298581fee8b1ab4a392a8aadb447c703138c9ac100055b37a8"
+    "fingerprint": "sha256:38133352e36a03dddc467559d9fdc88a942e5dbfd2ea870f20d01306dd9043e2"
   },
   {
     "check_id": "mcp.protocol.negotiation",
     "category": "protocol",
-    "fingerprint": "sha256:5d2daed0366848e9c471a325a57c4982904cceedae1f2b0ee925c334d518f44d"
+    "fingerprint": "sha256:d3d28bc3b9194f6a86b34a05686c073b53a7e19af79d4a52985f35ed1cd1d2a7"
   },
   {
     "check_id": "mcp.logging.setlevel",
     "category": "logging",
-    "fingerprint": "sha256:dd0429876356e239ce973cfb17242e3d8849acbdc9f9c3c630e710fd00004008"
+    "fingerprint": "sha256:2cf732dde497f216dc38fe390857db1b233bc87ae895fc05500d2a8b4267e4dc"
   },
   {
     "check_id": "mcp.completion.complete",
     "category": "completion",
-    "fingerprint": "sha256:c7abddb46345d606cba00f870c5387d79c14ad1d240197da60c0a180ebeddb3e"
+    "fingerprint": "sha256:d2dba886bd72fd76ca659b8958a9435aae155a05e41804706f052b0ad8f1e767"
   },
   {
     "check_id": "mcp.resources.subscribe",
     "category": "resources",
-    "fingerprint": "sha256:6d3bb7c8f37e74a318753f4c05ce9768b60cc28bc481e9c6683c3c508d9511a6"
+    "fingerprint": "sha256:752daadd3d8f5cf54040fc88b260edecb5585918835e16f70b5d4c6abe4b2a1d"
   },
   {
     "check_id": "mcp.sampling.create_message",
     "category": "sampling",
-    "fingerprint": "sha256:34f69fd7d12fc97c964ca0a706a97c5f742332e9251fc8cfbb55b3b9f5080535"
+    "fingerprint": "sha256:0ef9c0a7fd19b40e4b9f0f57e2f3e48def8802863f994758763caf005ae20f72"
   },
   {
     "check_id": "mcp.protocol.batch",
     "category": "protocol",
-    "fingerprint": "sha256:f3c1378a19cbec7900f0a891b2dcbc4e81c983972c6edd9d3a302e65fd541604"
+    "fingerprint": "sha256:ccb34645da2c6e9d80162d9daad608a731f958843a612fa1e70418fd7af63c17"
   },
   {
     "check_id": "mcp.protocol.id_matching",
     "category": "protocol",
-    "fingerprint": "sha256:8f5e6f14f2c39fdf8fdd5f5af0e656a067b1adc7935e2255eb556f5ec6f8c78b"
+    "fingerprint": "sha256:06ccc537fb52aa569e8c115c20cdf4750db9672931b27ed76eef86563ccfaecd"
   },
   {
     "check_id": "mcp.protocol.error_schema",
     "category": "protocol",
-    "fingerprint": "sha256:fbbf2fbdd2b512c3f03801c936b2aed707fc9177f2eec6dac878c63f7fac415a"
+    "fingerprint": "sha256:95c6ba702c9090c4738fd2a92953effb74807aa01381e3d7afdf9166c9df5a68"
   },
   {
     "check_id": "mcp.stateless.discover",
     "category": "stateless",
-    "fingerprint": "sha256:496c25d728d6f9bfd620e5d110b487b2a3ce05414a294a38f78be99f65991a38"
+    "fingerprint": "sha256:ea312fda0f259be9c82eaefb25d949aae6a31273d10665f31a855f4d833d7d5b"
   },
   {
     "check_id": "mcp.stateless.version_negotiation",
     "category": "stateless",
-    "fingerprint": "sha256:0958cf5f705cd5ddb92ce351b2faa915a5d71a74195a47107327db8f09b5ab4c"
+    "fingerprint": "sha256:047e9ad19e4c57501500dc8cb9333fe3571621a09ad03289403d6601b0d3ab35"
   },
   {
     "check_id": "mcp.stateless.self_describing",
     "category": "stateless",
-    "fingerprint": "sha256:fb369c5953eea41685903ea6f0bde26feaaa0f820cae7f0b14ec7e18de73bb2e"
+    "fingerprint": "sha256:b2b456cd60a31fe56732d1e8549e36a0bd5293dd2605190ccc3b778ce0e1d792"
   },
   {
     "check_id": "mcp.stateless.missing_capability",
     "category": "stateless",
-    "fingerprint": "sha256:81485e6c9c2a808d5287cdfc70b4aa4f43030821dbd5f440001b9271532dd1a7"
+    "fingerprint": "sha256:e083ad68d834cc5fe44e723f75dbe9a58254ffb7fe6a79d1c6d3ae99f4c39152"
   },
   {
     "check_id": "mcp.stateless.list_cache",
     "category": "stateless",
-    "fingerprint": "sha256:da0b7bf643efae4fe7d98966baa73efd317adb63a80e9a23059a9dcca616041c"
+    "fingerprint": "sha256:5c5a18ae6dd7ec0a7a035df74ead9e82cc95e15f8e907d017eb6324b7982c8ac"
   },
   {
     "check_id": "mcp.stateless.schema_2020_12",
     "category": "stateless",
-    "fingerprint": "sha256:08a4cf76d83367335119447d057fc54666b093170403984fc5a8a3805bc7a027"
+    "fingerprint": "sha256:39315d94609f5c94983d2ee357acdedf36c3feb82c8af4f21d2932a348600b03"
   },
   {
     "check_id": "mcp.stateless.resource_error_code",
     "category": "stateless",
-    "fingerprint": "sha256:369275b262ed28150358da1d6cf43b6716e5712601daac8cde16fb6f739e40b6"
+    "fingerprint": "sha256:5dbc9e4a8efdf1657c56d6cd1ef18e12095acf44db2526cca14e55a7db96e10f"
   },
   {
     "check_id": "mcp.stateless.mrtr",
     "category": "stateless",
-    "fingerprint": "sha256:dbfc5eb4428b8649a94029a58863ee5383ec39796914fc8a0eb44502f17604a1"
+    "fingerprint": "sha256:22c3cc3e7135cce6638bd7d29b73f04f496bdf6f98d9812f5cd248d260e77f5c"
   },
   {
     "check_id": "mcp.stateless.deprecations",
     "category": "stateless",
-    "fingerprint": "sha256:a450f6d74efc57f47477e0847a0a445dc0ef0fda5d459fd52b3001dfe7285f9a"
+    "fingerprint": "sha256:75e7cd45199124acc20f879e3df0125edd6c3ed49135afb6a4956485c5516831"
   }
 ]

@@ -1,24 +1,64 @@
-﻿{
-    "check_id":  "mcp.stateless.schema_2020_12",
-    "category":  "stateless",
-    "title":  "工具 JSON Schema 2020-12 合规检查",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:08a4cf76d83367335119447d057fc54666b093170403984fc5a8a3805bc7a027"
+{
+  "check_id": "mcp.stateless.schema_2020_12",
+  "category": "stateless",
+  "title": "工具 JSON Schema 2020-12 合规检查",
+  "norm": {
+    "operations": [
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2106"
+    ],
+    "rule": "2026-07-28 起工具 inputSchema MUST 是完整的 JSON Schema 2020-12 文档：每个工具的 inputSchema 根类型 MUST 为 object，允许 $defs 与 oneOf/anyOf/allOf 组合，但 MUST NOT 出现需要远端解引用的外部 $ref URI（http/https 开头）。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.tools"
+      },
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "inputSchema"
+      },
+      {
+        "op": "all_items_op",
+        "path": "response.result.tools",
+        "field": "inputSchema.type",
+        "sub_op": "eq",
+        "value": "object"
+      }
+    ],
+    "soft": [
+      {
+        "op": "all_items_have",
+        "path": "response.result.tools",
+        "field": "name"
+      }
+    ],
+    "skip_when": "tools 为空数组时所有逐条算子按空真成立，本项不判定任何内容；判定核没有数组下标与字符串前缀算子，「禁止外部 $ref URI」只能由实探在 inputSchema 根节点上检查前缀，语料回放无法单独判定该条。"
+  },
+  "fingerprint": "sha256:39315d94609f5c94983d2ee357acdedf36c3feb82c8af4f21d2932a348600b03"
 }

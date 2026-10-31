@@ -2,19 +2,53 @@
   "check_id": "mcp.core.capabilities",
   "category": "core",
   "title": "capabilities 响应结构检查",
-  "operations": [
-    "initialize"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "capabilities_object_mandatory"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:8637b22db2ba0327f849f5a98bfcc43b0e120c5c0ff896223fc29832f87304ae",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "initialize",
+      "server/discover"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "服务端 MUST 在 initialize（2026-07-28 起为 server/discover）的成功结果里给出 result.capabilities 对象，作为能力声明的唯一依据；未声明的能力客户端不得假定可用。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "pre_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.capabilities"
+      }
+    ],
+    "soft": [
+      {
+        "op": "present",
+        "path": "response.result.capabilities.tools"
+      }
+    ],
+    "skip_when": "响应为 error（握手或发现不可用）时没有 capabilities 可判定；SOFT 项只反映实探固定关心的 tools 能力，不构成违规。"
+  },
+  "fingerprint": "sha256:8742001616b7a1eec07178d2a38a7ed2df816a2bd4ccc7242a1111a49082910b"
 }

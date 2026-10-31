@@ -40,6 +40,16 @@ if ($sum.skip -ne $exp.summary.skip) { $issues.Add("skip $($sum.skip) != $($exp.
 if ($sum.warn -ne $exp.summary.warn) { $issues.Add("warn $($sum.warn) != $($exp.summary.warn)") }
 if ($total -ne $exp.total) { $issues.Add("total $total != $($exp.total)") }
 
+# R2 追溯链：实跑报告必须声明它依据哪一版规格判定，且该版本必须与快照一致。
+# 少了这一条，"结果与预期相符"就无法回答"是用哪版判据得到的"。
+if ($exp.PSObject.Properties.Name -contains 'spec_fingerprint') {
+  if (-not $rep.PSObject.Properties.Name -contains 'spec_fingerprint') {
+    $issues.Add('报告缺 spec_fingerprint（判定依据不可追溯）')
+  } elseif ($rep.spec_fingerprint -ne $exp.spec_fingerprint) {
+    $issues.Add("spec_fingerprint $($rep.spec_fingerprint) != 快照 $($exp.spec_fingerprint)")
+  }
+}
+
 # R1 铁律补充：所有 skip 项必须带 skip_reason（SKIP_WITH_REASON），无理由 skip 判 inconclusive
 $noReasonSkips = @()
 foreach ($r in $rep.results) {

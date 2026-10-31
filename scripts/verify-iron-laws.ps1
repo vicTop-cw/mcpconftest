@@ -1,141 +1,126 @@
-# verify-iron-laws.ps1 — mcpconftest 自研铁律一键自检
-# IRON LAW: R1-R6 (docs/IRON-LAWS.md)
-# 全量门禁已接通：L0-L6 覆盖文档完整性 + R2 指纹实算 + R3 双向闭合 + R5 fixture 快照 diff（含 R1 skip_reason 检查）。
-# R4 三重门禁（双端测试+指纹diff+语料覆盖率）由 scripts/ci.sh 承担，本脚本 L5/L6 为其子集。
-# 用法: pwsh ./scripts/verify-iron-laws.ps1 [-SkipFingerprint] [-Verbose]
-# 退出码: 0 = 全部通过; 1 = 任一铁律自检失败。
-
-param(
-  [switch]$SkipFingerprint,
-  [switch]$Verbose
-)
+# verify-iron-laws.ps1 — mcpconftest 铁律一键自检（全量门禁）
+#
+# 每一步都必须是「能失败」的门禁：只跑真实产物（moon check/test + CLI 子命令），
+# 不 grep 自家文档标题（那属于自喂判据，改了 markdown 就变绿）。
+#
+# 用法: pwsh ./scripts/verify-iron-laws.ps1
+# 退出码: 0 = 全部门禁通过; 1 = 任一门禁失败
+#
+# 门禁清单（与 docs/IRON-LAWS.md 的 R1-R8 一一对应）：
+#   G1 双端静态检查          moon check js + native，0 错误
+#   G2 双端单元测试          moon test  js + native，failed 必须为 0（判据核含成对违例对照）
+#   G3 规格内容指纹无漂移    moon run cmd -- verify-specs（L4 非循环版：对规则内容实算）
+#   G4 对照案例判别门        moon run cmd -- verify-corpus（合法侧判合法、违规侧判违规）
+#   G5 fixture 快照一致 + R1 moon run cmd -- run --fixture，退出码 0（自检轴），再 diff 快照
+#   G6 判定轴不可混淆        横幅必须分轴；歧义横幅 ALL GREEN 不得复现；空运行必须 3 不可判定
+#   G7 实现<->规格双向闭合   scripts/verify-specs.ps1（R3）
+#   G8 双端共识（L2）        同一批对照案例在 js 与 native 上判据结论逐字相同
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$LawsDoc = Join-Path $RepoRoot 'docs\IRON-LAWS.md'
-$SpecsDir = Join-Path $RepoRoot 'specs'
+Set-Location $RepoRoot
+
 $Results = [System.Collections.Generic.List[object]]::new()
 
-function Write-Step {
+function Record {
   param([string]$Name, [bool]$Ok, [string]$Detail = '')
   $status = if ($Ok) { 'PASS' } else { 'FAIL' }
-  $line = "[$status] $Name"
-  if ($Detail) { $line += " :: $Detail" }
   $Results.Add([pscustomobject]@{ Name = $Name; Ok = $Ok; Detail = $Detail })
-  Write-Host $line
-  if (-not $Ok) { Write-Host "  -> 违反 IRON LAW 门禁，请修复后重跑。" -ForegroundColor Red }
+  Write-Host "[$status] $Name$(if ($Detail) { " :: $Detail" } else { '' })"
+  if (-not $Ok) { Write-Host "  -> 门禁未通过" -ForegroundColor Red }
 }
 
-# ---- L0. 铁律文档存在 ----
-$docExists = Test-Path $LawsDoc
-Write-Step 'L0 IRON-LAWS.md 存在' $docExists ($(if ($docExists) { $LawsDoc } else { '缺失' }))
-
-# ---- L1. 六条铁律完整 ----
-$lawBlocks = 0
-$missingLaws = @()
-if ($docExists) {
-  $doc = Get-Content $LawsDoc -Raw -Encoding UTF8
-  foreach ($n in 1..6) {
-    if ($doc -match "(?m)^## R$n ") { $lawBlocks++ } else { $missingLaws += "R$n" }
-  }
+# Run a native command, capture combined output, and hand back (exitCode, text).
+function Invoke-Native {
+  param([string[]]$ArgsList)
+  $out = & moon @ArgsList 2>&1 | Out-String
+  return @{ Code = $LASTEXITCODE; Text = $out }
 }
-$lawsComplete = $docExists -and ($lawBlocks -eq 6)
-Write-Step 'L1 六条铁律完整 (R1-R6)' $lawsComplete ($(if ($missingLaws.Count -gt 0) { "缺失: $($missingLaws -join ',')" } else { "$lawBlocks/6" }))
 
-# ---- L2. 每条铁律都有自检命令 ----
-$cmdsOk = $true
-$cmdNote = ''
-if ($docExists) {
-  $doc = Get-Content $LawsDoc -Raw -Encoding UTF8
-  $noCmd = @()
-  foreach ($n in 1..6) {
-    # 每条铁律块内必须出现 "**自检命令**"（以 R1-R6 块为单位解析）
-    $blockMatch = [regex]::Match($doc, "(?ms)^## R$n .*?(?=^## R|^## 自检命令总览)")
-    if (-not $blockMatch.Success -or $blockMatch.Value -notmatch '自检命令') { $noCmd += "R$n" }
-  }
-  if ($noCmd.Count -gt 0) { $cmdsOk = $false; $cmdNote = "缺少自检命令: $($noCmd -join ',')" }
-  else { $cmdNote = 'R1-R6 均有自检命令' }
+# ---- G1 双端静态检查 ----
+foreach ($target in @('js', 'native')) {
+  $r = Invoke-Native @('check', '--target', $target)
+  $ok = ($r.Code -eq 0) -and ($r.Text -notmatch 'Error:')
+  Record "G1 moon check ($target)" $ok ("exit=" + $r.Code)
 }
-Write-Step 'L2 每条铁律含自检命令' $cmdsOk $cmdNote
 
-# ---- L3. specs 规格树存在（R2/R3 前置） ----
-$specCount = if (Test-Path $SpecsDir) { (Get-ChildItem $SpecsDir -Recurse -Filter 'spec.json' -File).Count } else { 0 }
-$specsOk = $specCount -gt 0
-Write-Step 'L3 specs/**/spec.json 规格树存在' $specsOk "$specCount 个 spec.json"
+# ---- G2 双端单元测试（含判据核的成对违例对照）----
+foreach ($target in @('js', 'native')) {
+  $r = Invoke-Native @('test', '--target', $target)
+  $failed = 0
+  if ($r.Text -match 'failed:\s*(\d+)') { $failed = [int]$Matches[1] }
+  $ok = ($r.Code -eq 0) -and ($failed -eq 0)
+  Record "G2 moon test ($target)" $ok ("exit=" + $r.Code + " failed=" + $failed)
+}
 
-# ---- L4. R2 指纹预检：报告含 spec_fingerprint（fixture 实跑，可跳过） ----
-if ($SkipFingerprint) {
-  Write-Step 'L4 R2 指纹预检 (skipped by -SkipFingerprint)' $true '用户跳过'
+# ---- G3 规格内容指纹无漂移（L4 非循环）----
+$r = Invoke-Native @('run', 'cmd', '--', 'verify-specs')
+$ok = ($r.Code -eq 0) -and ($r.Text -match 'GATE: PASS')
+Record 'G3 verify-specs 指纹对内容实算' $ok ("exit=" + $r.Code)
+if (-not $ok) { Write-Host $r.Text }
+
+# ---- G4 对照案例判别门 ----
+$r = Invoke-Native @('run', 'cmd', '--', 'verify-corpus')
+$ok = ($r.Code -eq 0) -and ($r.Text -match 'GATE: PASS')
+Record 'G4 verify-corpus 合法/违规双侧判定' $ok ("exit=" + $r.Code)
+if (-not $ok) { Write-Host ($r.Text -split "`n" | Select-Object -Last 30 | Out-String) }
+
+# ---- G5 fixture 快照一致 + R1 skip_reason ----
+$fxDir = Join-Path $env:TEMP ('mcpconftest-ironlaws-fx-' + [guid]::NewGuid().ToString('N'))
+$r = Invoke-Native @('run', 'cmd', '--', 'run', '--fixture', '--report', $fxDir)
+$fxCode = $r.Code
+$repJson = Join-Path $fxDir 'report.json'
+if (Test-Path $repJson) {
+  & pwsh -File (Join-Path $PSScriptRoot 'verify-fixture.ps1') -ReportJson $repJson `
+    -ExpectedJson (Join-Path $PSScriptRoot 'fixture-expected.json') | Out-Null
+  $snapCode = $LASTEXITCODE
 } else {
-  $reportDir = Join-Path $env:TEMP 'mcpconftest-ironlaws-report'
-  if (Test-Path $reportDir) { Remove-Item $reportDir -Recurse -Force }
-  try {
-    Push-Location $RepoRoot
-    $prevErr = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    moon run cmd -- run --fixture --report $reportDir 2>&1 | Out-Null
-    $ErrorActionPreference = $prevErr
-    Pop-Location
-    $jsonPath = Join-Path $reportDir 'report.json'
-    $hasFp = $false
-    $hasVerdict = $false
-    if (Test-Path $jsonPath) {
-      $raw = Get-Content $jsonPath -Raw -Encoding UTF8
-      $hasFp = $raw -match '"spec_fingerprint"\s*:\s*"sha256:[0-9a-f]{64}"'
-      $hasVerdict = $raw -match '"verdict"\s*:\s*"(pass|fail|inconclusive)"'
-    }
-    $fpOk = $hasFp -and $hasVerdict
-    Write-Step 'L4 R2/R6 指纹与 verdict 预检 (fixture)' $fpOk "spec_fingerprint=$hasFp verdict=$hasVerdict (report.json)"
-    if (Test-Path $reportDir) { Remove-Item $reportDir -Recurse -Force }
-  } catch {
-    Write-Step 'L4 R2/R6 指纹与 verdict 预检 (fixture)' $false "执行失败: $($_.Exception.Message)"
-  }
+  $snapCode = 9
 }
+$ok = ($fxCode -eq 0) -and ($snapCode -eq 0)
+Record 'G5 fixture 自检轴退出 0 且与快照一致' $ok ("cli exit=" + $fxCode + " snapshot exit=" + $snapCode)
+if (Test-Path $fxDir) { Remove-Item $fxDir -Recurse -Force -ErrorAction SilentlyContinue }
 
-# ---- L5. R3 实现<->规格双向闭合（verify-specs.ps1） ----
-$specExit = -1
-$specErr = ''
-try {
-  Push-Location $RepoRoot
-  & (Join-Path $RepoRoot 'scripts\verify-specs.ps1') 2>&1 | Out-Null
-  $specExit = $LASTEXITCODE
-  Pop-Location
-} catch {
-  $specErr = $_.Exception.Message
-  Pop-Location
-}
-$r3Ok = $specExit -eq 0
-Write-Step 'L5 R3 实现<->规格双向闭合' $r3Ok ($(if ($r3Ok) { 'verify-specs PASS' } elseif ($specErr) { $specErr } else { "verify-specs exit=$specExit" }))
+# ---- G6 判定轴不可混淆 ----
+$axisIssues = @()
+# (a) 歧义横幅不得复现：一次运行里同时出现 ALL GREEN 与 fail 结论是本次驳回根因
+if ($r.Text -match 'ALL GREEN') { $axisIssues += 'ambiguous banner ALL GREEN reappeared' }
+if ($r.Text -notmatch 'AXIS2-CONFORMANCE') { $axisIssues += 'missing AXIS2-CONFORMANCE line' }
+if ($r.Text -notmatch 'AXIS1-SELFTEST') { $axisIssues += 'missing AXIS1-SELFTEST line' }
+if ($r.Text -notmatch 'GATE: (PASS|FAIL|INCONCLUSIVE)') { $axisIssues += 'missing GATE verdict line' }
+# (b) 无法建立会话时不得报通过：空运行必须是不可判定（退出码 3）
+$badDir = Join-Path $env:TEMP ('mcpconftest-ironlaws-bad-' + [guid]::NewGuid().ToString('N'))
+$bad = Invoke-Native @('run', 'cmd', '--', 'run', '--server', 'mcpconftest-no-such-binary', '--report', $badDir)
+if ($bad.Code -ne 3) { $axisIssues += "unreachable server exit=$($bad.Code), expected 3=INCONCLUSIVE" }
+if ($bad.Text -match 'GATE: PASS') { $axisIssues += 'unreachable server judged GATE PASS' }
+if ($bad.Text -notmatch 'GATE: INCONCLUSIVE') { $axisIssues += 'unreachable server did not report INCONCLUSIVE' }
+if ($bad.Text -match 'NON-COMPLIANT') { $axisIssues += '会话未建立却被判成服务器不合规（探测侧失败被写成规范违规）' }
+if (Test-Path $badDir) { Remove-Item $badDir -Recurse -Force -ErrorAction SilentlyContinue }
+Record 'G6 verdict axes separated + unreachable server yields exit 3' ($axisIssues.Count -eq 0) ($axisIssues -join '; ')
 
-# ---- L6. R5 fixture 快照 diff（verify-fixture.ps1） ----
-$fxExit = -1
-$fxErr = ''
-$fxDir = Join-Path $env:TEMP ("mcpconftest-fixture-" + [guid]::NewGuid().ToString('N'))
-try {
-  Push-Location $RepoRoot
-  $prevErr = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  moon run cmd -- run --fixture --report $fxDir 2>&1 | Out-Null
-  $ErrorActionPreference = $prevErr
-  Pop-Location
-  $repJson = Join-Path $fxDir 'report.json'
-  & (Join-Path $RepoRoot 'scripts\verify-fixture.ps1') -ReportJson $repJson -ExpectedJson (Join-Path $RepoRoot 'scripts\fixture-expected.json') 2>&1 | Out-Null
-  $fxExit = $LASTEXITCODE
-} catch {
-  $fxErr = $_.Exception.Message
-  Pop-Location
-}
-if (Test-Path $fxDir) { Remove-Item $fxDir -Recurse -Force }
-$r5Ok = $fxExit -eq 0
-Write-Step 'L6 R5 fixture 快照 diff' $r5Ok ($(if ($r5Ok) { 'fixture 与快照一致' } elseif ($fxErr) { $fxErr } else { "verify-fixture exit=$fxExit" }))
+# ---- G7 实现<->规格双向闭合（R3）----
+& pwsh -File (Join-Path $PSScriptRoot 'verify-specs.ps1') | Out-Null
+$closureCode = $LASTEXITCODE
+Record 'G7 verify-specs.ps1 双向闭合' ($closureCode -eq 0) ("exit=" + $closureCode)
+
+# ---- G8 双端共识（L2）：同一批对照案例在 js 与 native 上判得一模一样 ----
+$jsSum = & moon run --target js cmd -- verify-corpus 2>&1 | Out-String
+$jsCode = $LASTEXITCODE
+$natSum = & moon run --target native cmd -- verify-corpus 2>&1 | Out-String
+$natCode = $LASTEXITCODE
+$jsLine = ($jsSum -split "`n" | Where-Object { $_ -match 'mismatch=\d+ missing=\d+ rules=\d+' } | Select-Object -First 1)
+$natLine = ($natSum -split "`n" | Where-Object { $_ -match 'mismatch=\d+ missing=\d+ rules=\d+' } | Select-Object -First 1)
+$l2Ok = ($jsCode -eq 0) -and ($natCode -eq 0) -and ($jsLine) -and ($natLine) -and ($jsLine.Trim() -eq $natLine.Trim())
+Record 'G8 L2 dual-backend consensus on corpus replay' $l2Ok ("js[$jsLine] native[$natLine]")
 
 # ---- 汇总 ----
 $failed = @($Results | Where-Object { -not $_.Ok })
 Write-Host ''
 if ($failed.Count -eq 0) {
-  Write-Host "IRON LAWS: ALL PASS ($($Results.Count)/$($Results.Count))" -ForegroundColor Green
+  Write-Host "IRON LAWS: ALL PASS ($($Results.Count)/$($Results.Count) gates)" -ForegroundColor Green
   exit 0
 } else {
   Write-Host "IRON LAWS: $($failed.Count) FAILED ($($Results.Count - $failed.Count)/$($Results.Count))" -ForegroundColor Red
+  $failed | ForEach-Object { Write-Host "  - $($_.Name) :: $($_.Detail)" }
   exit 1
 }

@@ -2,19 +2,56 @@
   "check_id": "mcp.sampling.create_message",
   "category": "sampling",
   "title": "sampling/createMessage 能力检查",
-  "operations": [
-    "sampling/createMessage"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "sampling_capability_optional"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:34f69fd7d12fc97c964ca0a706a97c5f742332e9251fc8cfbb55b3b9f5080535",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "sampling/createMessage"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "声明 sampling 能力后，sampling/createMessage MUST 返回 success result，且该结果 MUST 是一条消息：含 role 与 content 对象；content.type 为 text 时 MUST 携带 text 字段。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "sampling",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result.role"
+      },
+      {
+        "op": "present",
+        "path": "response.result.content"
+      },
+      {
+        "op": "implies",
+        "if": "eq|response.result.content.type|text",
+        "then": "present|response.result.content.text|"
+      }
+    ],
+    "soft": [],
+    "skip_when": "服务端未声明 sampling 能力时由 applies.capability 门控为 SKIP_WITH_REASON；采样需要用户/模型在环，超时或没有响应时属传输层不可判定而不是消息结构违规。"
+  },
+  "fingerprint": "sha256:0ef9c0a7fd19b40e4b9f0f57e2f3e48def8802863f994758763caf005ae20f72"
 }

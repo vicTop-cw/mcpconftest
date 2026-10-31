@@ -2,6 +2,11 @@
   "server": "node tests/fixtures/mcp_fixture_server.js",
   "protocol_version": "2026-07-28",
   "verdict": "fail",
-  "summary": { "pass": 38, "fail": 15, "skip": 5, "warn": 0 },
-  "total": 58
+  "conformance": "NON-COMPLIANT",
+  "selftest_axis": "MATCHED",
+  "cli_exit": 0,
+  "spec_fingerprint": "sha256:f0dc74c08c65991e689715308e98cea435e4bc81655c555a8e93440c1f12e514",
+  "summary": { "pass": 37, "fail": 16, "skip": 5, "warn": 0 },
+  "total": 58,
+  "note": "2026-10-31 快照变更（L5 破坏性判据变更示警）。三处判据改为向规范对齐：(1) 规格承载 norm/applies/decision 并由 gate_applies 执行版本·能力·状态约束，logging/completion/sampling 因该 fixture 未声明对应能力而成为 SKIP_WITH_REASON；(2) tools_list 空数组与 capabilities.tools 缺声明不再判违规（规范允许服务器不实现）；(3) resources/read 缺失资源改判 -32602 合规、-32002 为待迁移 SOFT、其余（含 -32600）为 HARD。故 pass 38→37、fail 15→16、skip 成员变化（总数仍 5）。tools/prompts/resources 三项 list 检查改按能力门控后，本 fixture 计数不变（三能力均已声明），但规格指纹变化，故 spec_fingerprint 随之更新。"
 }

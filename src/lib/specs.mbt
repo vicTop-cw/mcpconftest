@@ -87,64 +87,32 @@ fn resolve_title(e : SpecEntry) -> String {
   }
 }
 
-///| Read the fingerprint field from a per-check spec.json
-
-///|
-/// (specs/<category>/<leaf>/spec.json). Returns "" when unavailable.
-fn spec_fingerprint_of(e : SpecEntry) -> String {
-  if e.fingerprint.length() > 0 {
-    return e.fingerprint
-  }
-  if e.category.length() == 0 {
-    return ""
-  }
-  let leaf = match e.check_id.split(".").to_array().pop() {
-    Some(v) => v.to_owned()
-    None => e.check_id
-  }
-  let raw = spec_read_file("specs/\{e.category}/\{leaf}/spec.json")
-  if raw.length() == 0 {
-    return ""
-  }
-  let j = @json.parse(raw) catch { _ => Json::null() }
-  match j {
-    Json::Object(o) =>
-      match o.get("fingerprint") {
-        Some(Json::String(s)) => s
-        _ => ""
-      }
-    _ => ""
-  }
-}
-
-///| IRON LAW R2: deterministic joint fingerprint over the spec tree.
-
-///| Walks specs/**/spec.json, collects each fingerprint field, sorts the
-
-///| entries by check_id, joins them as "check_id=fingerprint\n" and hashes
-
-///| the result with SHA-256. Returns "" when the spec tree is unavailable
-
-///|
-/// (e.g. running from a release bundle without the repo tree).
+///| IRON LAW R2/L4: deterministic joint fingerprint over the spec tree.
+///| Recomputes each check's fingerprint from its rule content (norm + applies
+///| + decision), sorts by check_id, joins `check_id=fingerprint` and hashes
+///| with SHA-256. Because the input is the parsed rule text rather than the
+///| stored constant, a rule edit that forgets to re-fingerprint changes this
+///| value and is caught by spec_fingerprint_drift(). Returns "" when the spec
+///| tree is unavailable (release bundle without the repo tree).
 pub fn specs_fingerprint() -> String {
-  let entries = load_specs()
-  if entries.length() == 0 {
+  let rules = all_spec_rules()
+  if rules.length() == 0 {
     return ""
   }
-  sort_spec_entries(entries)
+  let ids : Array[String] = []
+  for r in rules {
+    ids.push(r.check_id)
+  }
+  sort_strings(ids)
   let buf = StringBuilder()
-  let mut found = false
-  for e in entries {
-    let fp = spec_fingerprint_of(e)
-    if fp.length() == 0 {
-      continue
+  for id in ids {
+    match spec_rules_of(id) {
+      Some(r) => {
+        let fp = spec_fingerprint_compute(r)
+        ignore(buf.write_string("\{id}=\{fp}\n"))
+      }
+      None => ()
     }
-    ignore(buf.write_string("\{e.check_id}=\{fp}\n"))
-    found = true
-  }
-  if !found {
-    return ""
   }
   let hex = @crypto.bytes_to_hex_string(
     @crypto.sha256(@utf8.encode(buf.to_string())),
@@ -153,11 +121,11 @@ pub fn specs_fingerprint() -> String {
 }
 
 ///|
-/// In-place insertion sort of spec entries by check_id (deterministic order).
-fn sort_spec_entries(a : Array[SpecEntry]) -> Unit {
+/// In-place insertion sort of strings (deterministic ordering).
+fn sort_strings(a : Array[String]) -> Unit {
   for i in 1..<a.length() {
     let mut j = i
-    while j > 0 && a[j].check_id < a[j - 1].check_id {
+    while j > 0 && a[j] < a[j - 1] {
       let tmp = a[j]
       a[j] = a[j - 1]
       a[j - 1] = tmp
@@ -199,6 +167,212 @@ pub fn list_checks_meta_json() -> Json {
     )
   }
   Json::array(items)
+}
+
+///|
+/// Path of the per-check spec, derived from the check_id:
+/// mcp.<category>.<leaf...> -> specs/<category>/<leaf...>/spec.json
+fn spec_path_of(check_id : String) -> String {
+  let parts : Array[String] = []
+  for p in check_id.split(".") {
+    parts.push(p.to_owned())
+  }
+  if parts.length() < 3 {
+    return ""
+  }
+  let category = parts[1]
+  let leaf = parts[2]
+  "specs/\{category}/\{leaf}/spec.json"
+}
+
+///|
+/// True when the spec tree can be read from the working directory. Used by the
+/// probe to tell "specs absent (release bundle)" apart from "this check_id was
+/// never registered" — the first degrades to ungated probing, the second is a
+/// hard finding.
+pub fn spec_tree_present() -> Bool {
+  spec_read_file(SPEC_MANIFEST_PATH).length() > 0
+}
+
+///|
+/// Load the executable rules of one check item (L1: the spec file is the only
+/// source of what a check asserts and when it may run).
+pub fn spec_rules_of(check_id : String) -> SpecRules? {
+  parse_spec_rules(spec_read_file(spec_path_of(check_id)))
+}
+
+///|
+/// Load rules of every check registered in the manifest, in manifest order.
+pub fn all_spec_rules() -> Array[SpecRules] {
+  let out : Array[SpecRules] = []
+  for e in load_specs() {
+    match spec_rules_of(e.check_id) {
+      Some(r) => out.push(r)
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// IRON LAW L4/R2, non-circular form: recompute each spec fingerprint from the
+/// rule content that decides verdicts, and report every spec whose stored
+/// fingerprint no longer matches. An edited rule with an untouched fingerprint
+/// is detectable here, which the previous "hash of stored constants" could not
+/// do.
+pub fn spec_fingerprint_drift() -> Array[String] {
+  let out : Array[String] = []
+  for e in load_specs() {
+    match spec_rules_of(e.check_id) {
+      Some(rules) => {
+        let computed = spec_fingerprint_compute(rules)
+        let stored = rules.fingerprint
+        if stored != computed {
+          out.push(
+            "\{e.check_id} : 存储 \{stored} != 内容实算 \{computed}",
+          )
+        }
+      }
+      None => out.push("\{e.check_id} : 无法从 \{spec_path_of(e.check_id)} 载入规则")
+    }
+  }
+  out
+}
+
+///|
+/// Replay every corpus case of one check through its spec rules. The expected
+/// verdict comes from the directory name, never from the case file.
+pub fn corpus_replay_of(rules : SpecRules) -> Array[ReplayOutcome] {
+  let out : Array[ReplayOutcome] = []
+  for kind in ["pass", "fail"] {
+    let path = "corpus/\{rules.check_id}/\{kind}/01.json"
+    match replay_case(rules, kind, spec_read_file(path)) {
+      Some(o) => out.push(o)
+      None =>
+        out.push({
+          check_id: rules.check_id,
+          kind,
+          file: path,
+          computed: "missing",
+          violations: ["语料文件缺失或不可解析：\{path}"],
+          soft_violations: [],
+        })
+    }
+  }
+  out
+}
+
+///|
+/// Replay the whole corpus against the spec tree.
+pub fn corpus_replay_all() -> Array[ReplayOutcome] {
+  let out : Array[ReplayOutcome] = []
+  for rules in all_spec_rules() {
+    for o in corpus_replay_of(rules) {
+      out.push(o)
+    }
+  }
+  out
+}
+
+///|
+/// Render the decision procedure of one check as audit text: normative basis,
+/// version/capability/state constraints, and the HARD/SOFT clauses in order.
+pub fn explain_check(check_id : String) -> String {
+  match spec_rules_of(check_id) {
+    None => "no spec for \{check_id} (path: \{spec_path_of(check_id)})"
+    Some(r) => {
+      let buf = StringBuilder()
+      let w = (s : String) => {
+        ignore(buf.write_string(s))
+        ignore(buf.write_string("\n"))
+      }
+      w("check_id : \{r.check_id}")
+      w("title    : \{r.title}")
+      w("spec file: \{spec_path_of(check_id)}")
+      w("fingerprint (stored) : \{r.fingerprint}")
+      let computed = spec_fingerprint_compute(r)
+      w("fingerprint (content): \{computed}")
+      let ops = r.norm.operations.join(", ")
+      w("")
+      w("[判定依据 norm]")
+      w("  operations         : \{ops}")
+      let revs = r.norm.revisions.join(", ")
+      w("  protocol_revisions : \{revs}")
+      let seps = r.norm.seps.join(", ")
+      w("  seps               : \{seps}")
+      w("  rule               : \{r.norm.rule}")
+      w("")
+      w("[约束 applies —— 决定本检查能否判定]")
+      let cap =
+        if r.applies.capability.length() == 0 {
+          "(无能力前置)"
+        } else {
+          r.applies.capability
+        }
+      w("  capability   : \{cap}")
+      let minrev =
+        if r.applies.min_revision.length() == 0 {
+          "(任意版本)"
+        } else {
+          r.applies.min_revision
+        }
+      w("  min_revision : \{minrev}")
+      let ph =
+        if r.applies.phase.length() == 0 {
+          "(任意阶段)"
+        } else {
+          r.applies.phase
+        }
+      w("  phase        : \{ph}")
+      let tr =
+        if r.applies.transport.length() == 0 {
+          "(任意传输)"
+        } else {
+          r.applies.transport
+        }
+      w("  transport    : \{tr}")
+      let be = r.applies.backends.join(", ")
+      w("  backends     : \{be}")
+      w("  不满足时判定 : SKIP_WITH_REASON（不判 pass、不判违规）")
+      w("")
+      w("[判定步骤 decision.hard —— 任一不满足即 HARD 违规，阻断 pass 结论]")
+      let hard = r.decision.hard
+      render_clauses(hard, w)
+      w("")
+      w("[判定步骤 decision.soft —— 计入报告但不阻断 pass 结论]")
+      let soft = r.decision.soft
+      render_clauses(soft, w)
+      w("")
+      let sw =
+        if r.decision.skip_when.length() == 0 {
+          "(未声明)"
+        } else {
+          r.decision.skip_when
+        }
+      w("decision.skip_when : \{sw}")
+      let outcomes =
+        "三分出口：pass=约束满足且 hard 全通过；fail=约束满足且任一 hard 不通过；skip=约束不满足（带 reason）"
+      w("")
+      w(outcomes)
+      buf.to_string()
+    }
+  }
+}
+
+fn render_clauses(list : Array[Assertion], w : (String) -> Unit) -> Unit {
+  if list.length() == 0 {
+    w("  (无)")
+    return
+  }
+  for i in 0..<list.length() {
+    let a = list[i]
+    let idx = i + 1
+    let n = a.args.length()
+    w("  \{idx}. \{a.op}  (参数数=\{n})")
+    for (k, v) in a.args.iter() {
+      w("       \{k} = \{v}")
+    }
+  }
 }
 
 ///|

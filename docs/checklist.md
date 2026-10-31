@@ -48,7 +48,7 @@ Based on MCP protocol spec `2026-07-28` and JSON-RPC 2.0.
 ## Category 7 — Resources
 
 - [x] `resources/list` returns resources with `uri` + `name`
-- [x] `resources/read` on non-existent resource returns error `-32600`
+- [x] `resources/read` on non-existent resource is rejected with `-32602` (Invalid Params, 2026-07-28). Legacy `-32002` is reported as SOFT (pending migration); any other code — including `-32600` — is a HARD violation.
 - [x] `resources/subscribe` supported or gracefully skipped
 
 ## Category 8 — Prompts
@@ -100,7 +100,7 @@ Based on MCP protocol spec `2026-07-28` and JSON-RPC 2.0.
 
 ---
 
-## Implementation Status (v0.9.0)
+## Implementation Status (v0.10.0)
 
 | Category | Status |
 |----------|--------|

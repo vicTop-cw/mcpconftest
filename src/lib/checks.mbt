@@ -34,6 +34,7 @@ pub async fn check_initialize(session : Session) -> Array[CheckResult] {
             CheckResult::fail("init.jsonrpc", "expected jsonrpc=2.0", resp_str),
           )
       }
+      session.observe_announcement(j)
       match (if j is Object(obj) { obj.get("result") } else { None }) {
         Some(Json::Object(r)) => {
           match r.get("serverInfo") {
@@ -117,10 +118,12 @@ pub async fn check_initialize(session : Session) -> Array[CheckResult] {
     Err(e) => results.push(CheckResult::fail("init.timeout", e, ""))
   }
   match session.notify("notifications/initialized", Json::object({})) {
-    Ok(_) =>
+    Ok(_) => {
+      session.mark_initialized()
       results.push(
         CheckResult::pass("init.notifications_initialized", "sent OK"),
       )
+    }
     Err(e) =>
       results.push(CheckResult::fail("init.notifications_initialized", e, ""))
   }
@@ -139,6 +142,7 @@ pub async fn check_capabilities(session : Session) -> Array[CheckResult] {
   match disc_resp {
     Ok(resp_str) => {
       let j = @json.parse(resp_str) catch { _ => Json::null() }
+      session.observe_announcement(j)
       let caps = match
         (if j is Object(obj) { obj.get("result") } else { None }) {
         Some(Json::Object(r)) => r.get("capabilities")
@@ -146,20 +150,16 @@ pub async fn check_capabilities(session : Session) -> Array[CheckResult] {
       }
       match caps {
         Some(Json::Object(c)) =>
-          match c.get("tools") {
-            Some(_) =>
-              results.push(
-                CheckResult::pass(
-                  "caps.tools", "tools capability declared (via server/discover)",
-                ),
-              )
-            None =>
-              results.push(
-                CheckResult::fail(
-                  "caps.tools", "tools capability not declared", "",
-                ),
-              )
-          }
+          results.push(
+            CheckResult::pass(
+              "caps.declared",
+              if c.contains("tools") {
+                "capabilities object declared, tools included (via server/discover)"
+              } else {
+                "capabilities object declared via server/discover (tools absent — a server MAY declare no tools)"
+              },
+            ),
+          )
         _ =>
           match (if j is Object(obj) { obj.get("error") } else { None }) {
             Some(Json::Object(e)) =>
@@ -183,21 +183,16 @@ pub async fn check_capabilities(session : Session) -> Array[CheckResult] {
                         Some(Json::Object(r)) =>
                           match r.get("capabilities") {
                             Some(Json::Object(c2)) =>
-                              match c2.get("tools") {
-                                Some(_) =>
-                                  results.push(
-                                    CheckResult::pass(
-                                      "caps.tools", "tools capability declared (via initialize fallback)",
-                                    ),
-                                  )
-                                None =>
-                                  results.push(
-                                    CheckResult::fail(
-                                      "caps.tools", "tools capability not declared",
-                                      "",
-                                    ),
-                                  )
-                              }
+                              results.push(
+                                CheckResult::pass(
+                                  "caps.declared",
+                                  if c2.contains("tools") {
+                                    "capabilities object declared, tools included (via initialize fallback)"
+                                  } else {
+                                    "capabilities object declared via initialize fallback (tools absent — allowed)"
+                                  },
+                                ),
+                              )
                             _ =>
                               results.push(
                                 CheckResult::fail(
@@ -269,8 +264,9 @@ pub async fn check_tools_list(session : Session) -> Array[CheckResult] {
             Some(Json::Array(tools)) =>
               if tools.length() == 0 {
                 results.push(
-                  CheckResult::fail(
-                    "tools_list.empty", "tools array is empty", resp_str,
+                  CheckResult::pass(
+                    "tools_list.empty",
+                    "tools array is empty — valid per docs/checklist.md Cat.3 (a server MAY declare no tools)",
                   ),
                 )
               } else {
@@ -675,10 +671,27 @@ pub async fn check_resources_read_error(
       match (if j is Object(obj) { obj.get("error") } else { None }) {
         Some(Json::Object(e)) =>
           match e.get("code") {
-            Some(Json::Number(_, ..)) =>
+            Some(Json::Number(-32602, ..)) =>
               results.push(
                 CheckResult::pass(
-                  "resources_read.error", "non-existent resource returned error",
+                  "resources_read.error",
+                  "non-existent resource rejected with -32602 (Invalid Params, 2026-07-28)",
+                ),
+              )
+            Some(Json::Number(-32002, ..)) =>
+              results.push(
+                CheckResult::soft_fail(
+                  "resources_read.legacy_code",
+                  "仍返回旧自定义码 -32002；2026-07-28 要求迁移到标准 -32602",
+                  resp_str,
+                ),
+              )
+            Some(Json::Number(n, ..)) =>
+              results.push(
+                CheckResult::hard_fail(
+                  "resources_read.error_code",
+                  "错误码 \{n.to_int()} 既非 -32602 也非旧码 -32002",
+                  resp_str,
                 ),
               )
             _ =>

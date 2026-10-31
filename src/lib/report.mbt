@@ -1,14 +1,20 @@
 ///| IRON LAW R6: classify the whole run.
-
+///| - "inconclusive": nothing was decided (no results at all — e.g. the server
+///|   never started), or a Skip carries no reason. An empty run must never be
+///|   read as compliance.
 ///| - "fail": at least one HARD failure (hard=true) — must never be "pass".
-
-///| - "inconclusive": no hard failure but at least one Skip without a reason.
-
 ///| - "pass": otherwise (soft failures are tolerated by the verdict; they are
-
 ///|
 ///   still reported and counted, but do not block a pass verdict).
 pub fn Report::verdict(self : Report) -> String {
+  if self.results.length() == 0 {
+    return "inconclusive"
+  }
+  for r in self.results {
+    if r.name == "session.not_established" {
+      return "inconclusive"
+    }
+  }
   for r in self.results {
     if r.severity == Fail && r.hard {
       return "fail"
@@ -20,6 +26,47 @@ pub fn Report::verdict(self : Report) -> String {
     }
   }
   "pass"
+}
+
+///|
+/// Count of results carrying a severity name ("pass"/"fail"/"skip"/"warn").
+pub fn Report::count_of(self : Report, sev : String) -> Int32 {
+  let sum = self.summarize()
+  match sum.get(sev) {
+    Some(v) => v
+    None => 0
+  }
+}
+
+///|
+/// HARD violations: the findings that make a server non-compliant.
+pub fn Report::hard_fail_count(self : Report) -> Int32 {
+  let mut n : Int32 = 0
+  for r in self.results {
+    if r.severity == Fail && r.hard {
+      n += 1
+    }
+  }
+  n
+}
+
+///|
+/// Findings that decided nothing: skips. Reported separately because a run with
+/// many skips has narrow coverage, which "pass" alone would hide.
+pub fn Report::undecided_count(self : Report) -> Int32 {
+  self.count_of("skip")
+}
+
+///|
+/// The protocol revision the server actually negotiated, or an explicit
+/// "not observed" marker — a report must not present an assumed version as a
+/// measured one.
+fn Report::observed_text(self : Report) -> String {
+  if self.observed_protocol_version.length() == 0 {
+    "not observed"
+  } else {
+    self.observed_protocol_version
+  }
 }
 
 ///|
@@ -58,6 +105,7 @@ pub fn Report::to_json(self : Report) -> String {
   Json::object({
     "server_cmd": Json::string(self.server_cmd),
     "protocol_version": Json::string(self.protocol_version),
+    "observed_protocol_version": Json::string(self.observed_protocol_version),
     "timestamp": Json::string(self.timestamp),
     "spec_fingerprint": Json::string(self.spec_fingerprint),
     "verdict": Json::string(self.verdict()),
@@ -79,7 +127,7 @@ pub fn Report::to_markdown(self : Report) -> String {
   let sb = StringBuilder()
   ignore(sb.write_string("# mcpconftest report\n\n"))
   ignore(sb.write_string("Server: `\{self.server_cmd}`\n\n"))
-  ignore(sb.write_string("Protocol: \{self.protocol_version}\n\n"))
+  ignore(sb.write_string("Protocol: \{self.protocol_version} (observed: \{self.observed_text()})\n\n"))
   ignore(sb.write_string("Spec fingerprint: `\{self.spec_fingerprint}`\n\n"))
   ignore(sb.write_string("Verdict: **\{self.verdict()}**\n\n"))
   ignore(sb.write_string("Timestamp: \{self.timestamp}\n\n"))
@@ -150,6 +198,7 @@ pub fn build_report(
   let r = {
     server_cmd: cmd,
     protocol_version: ver,
+    observed_protocol_version: "",
     results,
     summary: Map([]),
     timestamp: ts,
@@ -222,7 +271,9 @@ pub fn Report::to_html(self : Report) -> String {
     ),
   )
   ignore(
-    sb.write_string("Protocol: \{html_escape(self.protocol_version)}<br>\n"),
+    sb.write_string(
+      "Protocol: \{html_escape(self.protocol_version)} (observed: \{html_escape(self.observed_text())})<br>\n",
+    ),
   )
   ignore(
     sb.write_string(

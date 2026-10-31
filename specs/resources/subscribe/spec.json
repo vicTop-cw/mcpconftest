@@ -2,20 +2,48 @@
   "check_id": "mcp.resources.subscribe",
   "category": "resources",
   "title": "resources/subscribe 订阅能力检查",
-  "operations": [
-    "resources/subscribe",
-    "notifications/resources/updated"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "subscribe_capability_optional"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:6d3bb7c8f37e74a318753f4c05ce9768b60cc28bc481e9c6683c3c508d9511a6",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "resources/subscribe",
+      "notifications/resources/updated"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "服务端在能力声明里给出 resources 能力后，对请求的 resources/subscribe MUST 被接受并返回 JSON-RPC 2.0 的 success result，MUST NOT 以 -32602 之类的参数错误拒绝。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "resources",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result"
+      }
+    ],
+    "soft": [],
+    "skip_when": "服务端未声明 resources 订阅能力时本项不该运行（由 applies.capability 门控为 SKIP_WITH_REASON）；订阅之后是否收到 notifications/resources/updated 需要事件流记录，单条请求响应无法判定。"
+  },
+  "fingerprint": "sha256:752daadd3d8f5cf54040fc88b260edecb5585918835e16f70b5d4c6abe4b2a1d"
 }

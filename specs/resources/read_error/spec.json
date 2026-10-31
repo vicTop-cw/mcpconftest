@@ -2,19 +2,57 @@
   "check_id": "mcp.resources.read_error",
   "category": "resources",
   "title": "resources/read 错误路径检查",
-  "operations": [
-    "resources/read"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "missing_resource_must_error_32602"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:8c5fcd90bb5991289c973e2719765219ec9a3c037fae275d433724f1386e579e",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "resources/read"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "读取不存在的资源 MUST 返回 JSON-RPC error 而不是 success result，且 MUST 使用 -32602（Invalid Params）表示该资源参数无效。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32602"
+      }
+    ],
+    "soft": [
+      {
+        "op": "absent",
+        "path": "response.result"
+      },
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      }
+    ],
+    "skip_when": "探测使用的 uri 由本工具固定生成为不存在的资源；若服务端确实存在该 uri，则观察不到错误路径，本项不可判定。"
+  },
+  "fingerprint": "sha256:006aada8309cfff2067322a8375135dcd183783ee0e196edfc9bb306eb4cd2f6"
 }

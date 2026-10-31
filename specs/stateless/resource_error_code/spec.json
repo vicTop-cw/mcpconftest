@@ -1,24 +1,56 @@
-﻿{
-    "check_id":  "mcp.stateless.resource_error_code",
-    "category":  "stateless",
-    "title":  "资源未找到错误码检查（-32602）",
-    "operations":  [
-                       "server/discover",
-                       "tools/list",
-                       "tools/call",
-                       "resources/read"
-                   ],
-    "preconditions":  [
-                          "server_is_stdio",
-                          "protocol_2026_07_28"
-                      ],
-    "laws":  [
-                 "stateless_core_2026_07_28"
-             ],
-    "backends":  [
-                     "js",
-                     "native"
-                 ],
-    "version":  "0.9.0",
-    "fingerprint":  "sha256:369275b262ed28150358da1d6cf43b6716e5712601daac8cde16fb6f739e40b6"
+{
+  "check_id": "mcp.stateless.resource_error_code",
+  "category": "stateless",
+  "title": "资源未找到错误码检查（-32602）",
+  "norm": {
+    "operations": [
+      "resources/read"
+    ],
+    "protocol_revisions": [
+      "2026-07-28"
+    ],
+    "seps": [
+      "SEP-2164"
+    ],
+    "rule": "2026-07-28 起资源不存在 MUST 使用 JSON-RPC 标准码 -32602（Invalid Params）返回 error，旧的 MCP 自定义码 -32002 视为未迁移，仍返回 success result 更是违规。"
+  },
+  "applies": {
+    "min_revision": "2026-07-28",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "has_error"
+      },
+      {
+        "op": "eq",
+        "path": "response.error.code",
+        "value": "-32602"
+      },
+      {
+        "op": "absent",
+        "path": "response.result"
+      }
+    ],
+    "soft": [
+      {
+        "op": "nonempty",
+        "path": "response.error.message"
+      }
+    ],
+    "skip_when": "探测使用的 uri 由本工具固定生成为不存在的资源；若服务端确实能读到该 uri，则观察不到错误码，本项不可判定。"
+  },
+  "fingerprint": "sha256:5dbc9e4a8efdf1657c56d6cd1ef18e12095acf44db2526cca14e55a7db96e10f"
 }

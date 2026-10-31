@@ -1,10 +1,12 @@
 ///| MCP server builder — exposes mcpconftest as an MCP stdio server.
 
-///| Registers three tools:
+///| Registers four protocol-facing tools:
 
 ///|   - run_probe: run the conformance probe against one or more servers
 
-///|   - list_checks: list the 28 conformance check categories (spec-driven)
+///|   - list_checks: list the 28 conformance checks (spec-driven)
+
+///|   - explain_check: render one check's spec decision procedure
 
 ///|   - version: report the server version
 
@@ -77,7 +79,10 @@ pub fn build_mcp_server() -> @mcp.MCPServer raise @mcp_types.MCPError {
       }
       let report_dir = parse_string(args, "report_dir", "")
       let junit = parse_bool(args, "junit", false)
-      let (ok, results, label) = run_probe(servers, report_dir, junit)
+      let (ok, results, label, observed) = run_probe(servers, report_dir, junit)
+      let report = build_report(results, label, "2026-07-28", now_iso())
+      report.observed_protocol_version = observed
+      let verdict = report.verdict()
       let failed : Array[String] = []
       for r in results {
         if r.severity == Fail {
@@ -87,6 +92,29 @@ pub fn build_mcp_server() -> @mcp.MCPServer raise @mcp_types.MCPError {
       let m : Map[String, Json] = Map([])
       m.set("server", Json::string(label))
       m.set("ok", Json::boolean(ok))
+      m.set("verdict", Json::string(verdict))
+      m.set(
+        "conformance",
+        Json::string(
+          if verdict == "fail" {
+            "NON-COMPLIANT"
+          } else if verdict == "inconclusive" {
+            "INCONCLUSIVE"
+          } else {
+            "COMPLIANT"
+          },
+        ),
+      )
+      m.set(
+        "gate_note",
+        Json::string(
+          "verdict 只由规格 HARD 违规与无理由 skip 决定；ok 是探测器自检轴（fixture 模式）结论，两轴不得互替",
+        ),
+      )
+      m.set("hard_violations", Json::number(report.hard_fail_count().to_double()))
+      m.set("undecided", Json::number(report.undecided_count().to_double()))
+      m.set("spec_fingerprint", Json::string(report.spec_fingerprint))
+      m.set("observed_protocol_version", Json::string(observed))
       m.set("pass", Json::number(count(results, "pass").to_double()))
       m.set("fail", Json::number(count(results, "fail").to_double()))
       m.set("skip", Json::number(count(results, "skip").to_double()))
@@ -129,7 +157,34 @@ pub fn build_mcp_server() -> @mcp.MCPServer raise @mcp_types.MCPError {
       Ok(@mcp.ToolResult::text(Json::string(version()).stringify()))
     },
   )
-  with_mcpcf_tools(s3)
+  let s4 = s3.tool(
+    "explain_check",
+    "Print the decision procedure of one check, straight from its spec: normative basis (protocol revisions + SEP + rule), the version/capability/state constraints that decide whether it can run at all, and its HARD/SOFT clauses in evaluation order. Use this to see why a check passed, failed, or was skipped.",
+    Json::object({
+      "type": Json::string("object"),
+      "properties": Json::object({
+        "check_id": Json::object({
+          "type": Json::string("string"),
+          "description": Json::string(
+            "Check id as listed by list_checks, e.g. mcp.stateless.missing_capability",
+          ),
+        }),
+      }),
+    }),
+    fn(
+      _ctx : @mcp.RequestContext,
+      args : Json,
+    ) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let check_id = parse_string(args, "check_id", "")
+      if check_id.length() == 0 {
+        return Err(
+          @mcp_types.ToolError("check_id must be a non-empty string")
+        )
+      }
+      Ok(@mcp.ToolResult::text(explain_check(check_id)))
+    },
+  )
+  with_mcpcf_tools(s4)
 }
 
 ///|

@@ -7,3 +7,9 @@ fn spec_read_file(path : String) -> String {
     _ => ""
   }
 }
+
+///|
+/// Backend name recorded in `applies.backends` of every spec.
+pub fn backend_name() -> String {
+  "native"
+}

@@ -2,19 +2,53 @@
   "check_id": "mcp.logging.setlevel",
   "category": "logging",
   "title": "logging/setLevel 能力检查",
-  "operations": [
-    "logging/setLevel"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "logging_capability_optional"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:dd0429876356e239ce973cfb17242e3d8849acbdc9f9c3c630e710fd00004008",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "logging/setLevel"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "声明 logging 能力的服务端 MUST 接受带合法 level 的 logging/setLevel 并返回 JSON-RPC 2.0 的 success result，MUST NOT 以 error 拒绝。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "logging",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result"
+      }
+    ],
+    "soft": [
+      {
+        "op": "in",
+        "path": "request.level",
+        "value": "debug,info,notice,warning,error,critical,alert,emergency"
+      }
+    ],
+    "skip_when": "服务端未声明 logging 能力时本项不该运行（applies.capability 门控为 SKIP_WITH_REASON），返回 -32601 属合法缺席而不是违规；日志级别实际生效需要 notifications/message 事件流，单条响应无法判定。"
+  },
+  "fingerprint": "sha256:2cf732dde497f216dc38fe390857db1b233bc87ae895fc05500d2a8b4267e4dc"
 }

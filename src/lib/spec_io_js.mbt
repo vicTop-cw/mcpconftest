@@ -9,3 +9,9 @@ extern "js" fn spec_read_file(path : String) -> String =
   #|     return ''
   #|   }
   #| }
+
+///|
+/// Backend name recorded in `applies.backends` of every spec.
+pub fn backend_name() -> String {
+  "js"
+}

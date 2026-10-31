@@ -2,20 +2,48 @@
   "check_id": "mcp.transport.keepalive",
   "category": "transport",
   "title": "长会话稳定性检查",
-  "operations": [
-    "ping",
-    "tools/list"
-  ],
-  "preconditions": [
-    "server_is_stdio"
-  ],
-  "laws": [
-    "session_stable_across_calls"
-  ],
-  "backends": [
-    "js",
-    "native"
-  ],
-  "fingerprint": "sha256:2ac0cadfb3553b298581fee8b1ab4a392a8aadb447c703138c9ac100055b37a8",
-  "version": "0.8.0"
+  "norm": {
+    "operations": [
+      "ping",
+      "tools/list"
+    ],
+    "protocol_revisions": [
+      "2024-11-05",
+      "2025-03-26",
+      "2025-06-18",
+      "2025-11-25",
+      "2026-07-28"
+    ],
+    "seps": [],
+    "rule": "同一会话内连续发起的保活调用 MUST 每一次都得到 JSON-RPC 2.0 的 success result：任何后续调用返回 error 或超时都说明会话不稳定，属违规。"
+  },
+  "applies": {
+    "min_revision": "",
+    "capability": "",
+    "phase": "post_initialize",
+    "transport": "",
+    "backends": [
+      "js",
+      "native"
+    ]
+  },
+  "decision": {
+    "hard": [
+      {
+        "op": "eq",
+        "path": "response.jsonrpc",
+        "value": "2.0"
+      },
+      {
+        "op": "no_error"
+      },
+      {
+        "op": "present",
+        "path": "response.result"
+      }
+    ],
+    "soft": [],
+    "skip_when": "传输层没有任何响应（进程退出/管道断裂）时记录里没有 response 对象，本项按传输错误处理而不是协议违规；单条记录也无法表达「连续三次」的次数，次数由实探保证。"
+  },
+  "fingerprint": "sha256:38133352e36a03dddc467559d9fdc88a942e5dbfd2ea870f20d01306dd9043e2"
 }
