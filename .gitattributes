@@ -1,0 +1,14 @@
+# 对照案例新鲜度门（scripts/ci.sh）会逐字比对生成器输出与落盘文档，
+# 因此这些文件在任意 OS 的检出里都必须是 LF，交给 core.autocrlf 决定会随机器变。
+* text=auto eol=lf
+*.mbt text eol=lf
+*.mbti text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.pdf binary
+*.png binary
+*.zip binary

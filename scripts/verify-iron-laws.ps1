@@ -49,8 +49,23 @@ foreach ($target in @('js', 'native')) {
   $r = Invoke-Native @('test', '--target', $target)
   $failed = 0
   if ($r.Text -match 'failed:\s*(\d+)') { $failed = [int]$Matches[1] }
+  $note = ''
+  # "测试判红"与"测试进程没跑完就崩"是两回事：本机/ windows runner 上 MoonBit native 测试
+  # 可执行文件偶发 0xc0000374（堆损坏）崩溃，属工具链增量状态交互，不是本项目判据。
+  # 只有崩溃形态且没有任何 failed 计数时才允许重试一次，且必须在回执里留下标记；failed>0 一律直接红。
+  $crashed = ($r.Text -match 'Failed to run the test|0xc0000374|exited with exit code')
+  if (($r.Code -ne 0) -and $crashed -and ($failed -eq 0)) {
+    Write-Host "  [G2] $target 测试进程崩溃而非判红，重跑一次取证："
+    ($r.Text -split "`n" | Select-String -Pattern 'Failed to run|exit code|Active test|\.mbt:\d+' | Select-Object -First 4) | ForEach-Object { Write-Host "    $_" }
+    $r = Invoke-Native @('test', '--target', $target)
+    if ($r.Text -match 'failed:\s*(\d+)') { $failed = [int]$Matches[1] }
+    $note = ' [retried after toolchain crash]'
+  }
   $ok = ($r.Code -eq 0) -and ($failed -eq 0)
-  Record "G2 moon test ($target)" $ok ("exit=" + $r.Code + " failed=" + $failed)
+  Record "G2 moon test ($target)" $ok ("exit=" + $r.Code + " failed=" + $failed + $note)
+  if (-not $ok) {
+    ($r.Text -split "`n" | Select-String -Pattern 'failed:|Error|Panic|\.mbt:\d+' | Select-Object -First 8) | ForEach-Object { Write-Host "    $_" }
+  }
 }
 
 # ---- G3 规格内容指纹无漂移（L4 非循环）----

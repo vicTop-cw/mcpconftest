@@ -166,7 +166,7 @@ moon run cmd -- run --fixture; echo "expect 0, got $?"                          
 `scripts/ci.sh` 的"判定轴回归门"在 Linux job 上复跑一遍。
 
 **违例对照**：往任意 `src/lib/*.mbt` 追加一行含 `ALL GREEN` 的注释 ⇒ G6 回执
-`ambiguous banner still in source: src\lib\version.mbt:13`、整串 `1 FAILED (9/10)`、退出码 1；
+`ambiguous banner still in source: src\lib\version.mbt:13`（命令回执原样，PowerShell 给出的是 Windows 反斜杠路径；当时该文件 11 行，控制注释追加后落在第 13 行，故此数字不是可解析的代码引用）、整串 `1 FAILED (9/10)`、退出码 1；
 撤销注释后复跑回到 `10/10`。注释不影响编译，故这一红只能由本条判据造成。
 
 **违反后果**：门禁使用者把"探测能力自检通过"读成"被测服务器合规"，即本次赛事初审指出的实质冲突（P0）。
@@ -212,6 +212,11 @@ pwsh ./scripts/verify-iron-laws.ps1
 CI 落点：`.github/workflows/ci.yml` 与 `.gitcode/workflows/ci.yml` 的 `iron-laws` job 跑 `verify-iron-laws.ps1`，
 `spec-gates` job 跑 `verify-specs` + `verify-corpus`，`e2e` job 跑 `bash scripts/ci.sh`。
 
+`scripts/ci.sh` 里还多一步 **对照案例文档新鲜度门**：重跑 `scripts/gen_contrast_doc.py` 后
+`git diff --quiet -- docs/contrast-cases.md` 必须为真（生成物与落盘内容逐字相同），找不到 python 时**直接红而不静默跳过**。
+成对对照实测：往 `docs/contrast-cases.md` 追加一行手工内容 ⇒ `git diff --quiet` 返回 1（门红）；
+重跑生成器 ⇒ 返回 0（门绿，且 `wrote docs/contrast-cases.md: 28 checks, 56 cases, 633 lines`）。
+
 ## 已知工具链交互缺陷与绕行（本机实测，非本项目判据）
 
 **现象**：`moon test --target native` 的测试可执行文件以 `0xc0000374`（进程内堆损坏）退出，
@@ -226,11 +231,24 @@ moon 把它报成 `Failed to run the test: …\lib.blackbox_test.exe`，并钉�
 | 删掉 `_build/native/debug/test` 后单独 `moon test --target native`（含重新链接） | 绿 40/40 |
 | 单独 `moon test --target native -f session_observes_announcement` | 绿 3/3 |
 
-**结论**：触发条件是"同一 target 的 check 之后紧接 test"这一编排（MoonBit 0.1.20261016 + MSVC
-在 Windows 上的增量状态交互），与该测试自身无关——隔离跑、重链接跑都绿。
-**绕行**：`scripts/ci.sh` 改为"先 check 两个 target，再 test 两个 target"（脚本内已写明原因）；
-`scripts/verify-iron-laws.ps1` 的 G1×2 → G2×2 本来就是分开的编排，所以它一直绿。
-**不掩盖**：崩溃不是 `failed: N`，`set -e` 直接把链断掉（`CI_EXIT=127`），绕行前后都必须重跑全链取证。
+**结论（措辞按计数收窄）**：这是 MoonBit 0.1.20261016 + MSVC 在 Windows 上的**偶发**测试进程崩溃，
+"同一 target 的 check 紧接 test"会把触发率抬高（定向 2/2、旧 `ci.sh` 编排链内 3/3，合计 5/5），
+但**不是充分条件**——隔开编排后仍出现 1 次（`verify-iron-laws.ps1` 的 G1×2→G2×2 顺序下 5 轮里 1 红，
+回执 `exit=-1 failed=0`）；单独跑 `moon test --target native` 7 次全绿。故不能宣称"改编排即修好"。
+
+**两层绕行（都已落地）**：
+1. `scripts/ci.sh` 改为"先 check 两个 target，再 test 两个 target"（降低触发率，脚本内写明原因）；
+2. 门禁 G2 只在**崩溃签名**（`Failed to run the test` / `0xc0000374` / `exited with exit code`）
+   且 `failed == 0` 时重跑一次取证，回执留下 `[retried after toolchain crash]` 标记；失败原因行会被打印出来。
+
+**这个重试不会掩盖真判红（成对对照实测）**：把 `src/lib/constraints_test.mbt` 里
+`scalar_text(boolean(true)) == "true"` 改成 `"True"` ⇒ 回执
+`[FAIL] G2 moon test (js) :: exit=2 failed=1`、`[FAIL] G2 moon test (native) :: exit=2 failed=1`、
+`IRON LAWS: 2 FAILED (8/10)`，且整份日志里 `[retried after toolchain crash]` 出现 0 次
+（分类谓词另用真实崩溃日志与纯 `failed: 1` 文本各验一次：True / False）。撤销该行后复跑回 `10/10`。
+
+**不掩盖**：崩溃不产生 `failed: N`，`set -e` 直接把链断掉（旧编排下 `CI_EXIT=127`）；
+本条的 `windows-latest` job 在 GitHub 与 GitCode 两边都会遇到，所以绕行进了门禁而不是只写在文档里。
 
 ## 版本与维护
 

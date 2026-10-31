@@ -76,15 +76,27 @@ AIGC:
   此前"ALL GREEN 已从代码删除"只在主 CLI 成立，一次 `grep -rn "ALL GREEN" src cmd` 就能打回；
   ② 门禁 G6 加源码面扫描（`src/` + `cmd/` 的 `.mbt` 出现 `ALL GREEN` 即红），并配成对违例对照：
   往 `src/lib/version.mbt` 追加一行含该串的注释 ⇒ 回执
-  `ambiguous banner still in source: src\lib\version.mbt:13`、`1 FAILED (9/10)`、退出码 1；撤销后回 `10/10`；
+  回执 `ambiguous banner still in source: <注入文件:行号>`（逐字见 `docs/IRON-LAWS.md` R7）、`1 FAILED (9/10)`、退出码 1；撤销后回 `10/10`；
   ③ `docs/verdict-model.md` / `constraint-model.md` / `criterion-conflicts.md` 里
   `file:///absolute/path/E:/…` 形式的死链接全部改为 `路径:行号`，并逐个用"该行真实内容"复核行号
-  （修掉 `cmd/main.mbt:78`→`:84`、`probe.mbt:67`→`:68`、`probe.mbt:226`→`:230`、
-  `types.mbt:107`→`:108`、`main.mbt:100`→`:108` 五处错锚）。
-- **`scripts/ci.sh` 编排修正 + 工具链缺陷入账**：旧编排 per-target `check $t; test $t` 会让
-  native 测试可执行文件以 `0xc0000374` 崩溃（链内 3/3、定向 A/B 2/2 复现；隔开一步即 40/40 绿；
-  删测试产物重新链接也绿）⇒ 改为"先 check 两 target 再 test 两 target"，现象、A/B 读数与绕行
-  记入 `docs/IRON-LAWS.md`「已知工具链交互缺陷与绕行」，不改判据、不靠复跑蒙混。
+  （修掉五处错锚：`cmd/main.mbt` 的 78→84 与 100→108、`src/lib/probe.mbt` 的 67→68 与 226→230、
+  `src/lib/types.mbt` 的 107→108；新锚点均用该行真实内容逐个复核）。
+- **对照案例文档新鲜度门新增**：`scripts/ci.sh` 在 L3 之后重跑 `scripts/gen_contrast_doc.py`，`git diff --quiet -- docs/contrast-cases.md` 必须为真，找不到 python 则直接红（不静默跳过）。
+  成对对照：手改一行 ⇒ diff 返回 1；重跑生成器 ⇒ 返回 0，且读数 `28 checks, 56 cases, 633 lines`。
+- **`scripts/ci.sh` 编排与崩溃分类 + e2e 报告补观测值**：
+  ① `moon check --target native` 紧接 `moon test --target native` 时，Windows 上测试进程以
+  `0xc0000374`（进程内堆损坏）退出，钉在 `src/lib/constraints_test.mbt:359`——相邻编排 5/5 触发、
+  隔开编排仍偶发（5 轮里 1 次，回执 `exit=-1 failed=0`）、单独跑 7/7 绿，所以**不宣称"改编排即修好"**；
+  现为"先 check 两 target 再 test 两 target"降低触发率，并**只在崩溃签名且 `failed == 0` 时重跑一次**
+  （`ci.sh` 与 `verify-iron-laws.ps1` G2 同一策略，回执留 `[retried after toolchain crash]` 标记）；
+  真判红绝不重试——把 `scalar_text(boolean(true)) == "true"` 改成 `"True"` 后回执
+  `[FAIL] G2 moon test (js) :: exit=2 failed=1`（双端同红，日志里重试标记出现 0 次），撤销后回 `10/10`。
+  ② `cmd/e2e/main.mbt` 自带的 `ProbeRun` 从来没携带协商版本，它写的报告里
+  `observed_protocol_version` 永远为空（实测 `mcpconftest-report/report.json` 即为空串、报告头打印
+  `observed: not observed`）——现补 `observed` 字段并回填，`moon run cmd/e2e` 后
+  `report.json` 的 `observed_protocol_version = "2026-07-28"`、`report.md` 打印
+  `Protocol: 2026-07-28 (observed: 2026-07-28)`。现象/A/B/绕行记入 `docs/IRON-LAWS.md`。
+
 
 复现命令（判据语义、门禁与退出码都由这些命令实跑复核；文档里给出的具体读数以上面几条的实际输出为准）：
 `moon check --target js|native` · `moon test --target js|native` ·

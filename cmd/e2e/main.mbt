@@ -7,6 +7,7 @@
 struct ProbeRun {
   ok : Bool
   results : Array[@lib.CheckResult]
+  observed : String
 }
 
 ///|
@@ -26,7 +27,7 @@ async fn run_fixture() -> ProbeRun {
   let cmd = "node tests/fixtures/mcp_fixture_server.js"
   let session = @lib.Session::new(cmd)
   if !session.alive {
-    return { ok: false, results: [], }
+    return { ok: false, results: [], observed: "", }
   }
   let results : Array[@lib.CheckResult] = []
   let mut ok = true
@@ -130,7 +131,7 @@ async fn run_fixture() -> ProbeRun {
   println(
     "[fixture] \{count(results, "pass")}/\{results.length()} pass, \{count(results, "fail")} fail",
   )
-  { ok, results, }
+  { ok, results, observed: session.negotiated_revision, }
 }
 
 ///|
@@ -144,7 +145,7 @@ async fn probe_server(cmd : String) -> ProbeRun {
     @lib.Session::new(cmd)
   }
   if !session.alive {
-    return { ok: false, results: [], }
+    return { ok: false, results: [], observed: "", }
   }
   let results : Array[@lib.CheckResult] = []
   let mut ok = true
@@ -248,7 +249,7 @@ async fn probe_server(cmd : String) -> ProbeRun {
   println(
     "[target] \{cmd}: \{count(results, "pass")}/\{results.length()} pass, \{count(results, "fail")} fail, \{count_err(results)} err",
   )
-  { ok, results, }
+  { ok, results, observed: session.negotiated_revision, }
 }
 
 ///|
@@ -335,6 +336,13 @@ async fn main {
       "2026-07-28",
       js_now_iso(),
     )
+      let mut observed = ""
+      for run in runs {
+        if observed == "" {
+          observed = run.observed
+        }
+      }
+      report.observed_protocol_version = observed
     match report.write_to_dir(report_dir, junit) {
       Ok(_) => println("report written: \{report_dir}/report.{json,md,html}")
       Err(e) => println("WARN: report write failed: \{e}")

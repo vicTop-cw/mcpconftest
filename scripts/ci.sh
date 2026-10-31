@@ -11,11 +11,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# 编排：先做完两个 target 的 check，再做完两个 target 的 test。
-# 不要写成 per-target 的 `check $t; test $t`：在本机（MoonBit 0.1.20261016 + MSVC）实测，
-# `moon check --target native` 紧接 `moon test --target native` 会让测试可执行文件以
-# 0xc0000374（进程内堆损坏）退出并钉在 constraints_test.mbt:359（2/2 复现）；
-# 中间隔开一步（先跑 js 测试）即 40/40 绿。这是工具链增量状态交互，不是本项目的判据。
+# 编排：先做完两个 target 的 check，再做完两个 target 的 test，并只对"测试进程崩溃"重试一次。
+# 本机与 windows runner 实测（MoonBit 0.1.20261016 + MSVC）：`moon check --target native` 紧接
+# `moon test --target native` 时测试可执行文件以 0xc0000374（进程内堆损坏）退出，钉在
+# constraints_test.mbt:359——相邻编排 5/5 触发，隔开编排仍偶发（计数与成对对照见
+# docs/IRON-LAWS.md「已知工具链交互缺陷与绕行」）。这是工具链问题，不是本项目的判据；
+# 因此只在崩溃签名且没有任何 failed 计数时重跑，真判红（failed: N）一律直接红、绝不重试。
+run_moon_test() {
+  target="$1"
+  log="/tmp/mcpconftest-test-$target.log"
+  set +e
+  moon test --target "$target" 2>&1 | tee "$log"
+  rc=${PIPESTATUS[0]}
+  set -e
+  if [ "$rc" -ne 0 ] && ! grep -qE "failed: [1-9]" "$log" &&
+     grep -qE "Failed to run the test|0xc0000374|exited with exit code" "$log"; then
+    echo "NOTE: moon test ($target) 测试进程崩溃而非判红，重跑一次取证 [retried after toolchain crash]"
+    set +e
+    moon test --target "$target" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+    set -e
+  fi
+  if [ "$rc" -ne 0 ] || grep -qE "failed: [1-9]" "$log"; then
+    echo "GATE FAIL: moon test ($target) reported failures (rc=$rc)"
+    exit 1
+  fi
+}
+
 for target in js native; do
   echo "== moon check ($target) =="
   moon check --target "$target"
@@ -23,11 +45,7 @@ done
 
 for target in js native; do
   echo "== moon test ($target) =="
-  moon test --target "$target" | tee /tmp/mcpconftest-test-$target.log
-  if grep -qE "failed: [1-9]" /tmp/mcpconftest-test-$target.log; then
-    echo "GATE FAIL: moon test ($target) reported failures"
-    exit 1
-  fi
+  run_moon_test "$target"
 done
 
 echo "== L4 spec 内容指纹（verify-specs）=="
@@ -35,6 +53,21 @@ moon run cmd -- verify-specs
 
 echo "== L3 对照案例执行（verify-corpus）=="
 moon run cmd -- verify-corpus
+
+echo "== 对照案例文档新鲜度（生成物 ↔ 落盘内容，不许手写漂移）=="
+# 成对对照：手改 docs/contrast-cases.md 一个词即红；重跑生成器即绿。
+PYBIN="$(command -v python3 || command -v python || true)"
+if [ -z "$PYBIN" ]; then
+  echo "GATE FAIL: 找不到 python3/python，新鲜度门无法执行（不得静默跳过）"
+  exit 1
+fi
+"$PYBIN" scripts/gen_contrast_doc.py >/dev/null
+if ! git diff --quiet -- docs/contrast-cases.md; then
+  echo "GATE FAIL: docs/contrast-cases.md 与生成器输出不一致（规格或语料改动后必须重跑 scripts/gen_contrast_doc.py 并提交）"
+  git --no-pager diff --stat -- docs/contrast-cases.md
+  exit 1
+fi
+echo "  OK: 生成器输出与落盘文档逐字相同"
 
 echo "== e2e fixture =="
 moon run cmd/e2e
