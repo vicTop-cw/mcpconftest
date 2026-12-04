@@ -5,6 +5,7 @@
 
 ///|
 /// 任务九态状态机（与 FIST-Mbt @core.TaskStatus 完全一致）
+#derive(Eq, Debug)
 pub enum TaskStatus {
   /// 待领取
   Pending
@@ -24,7 +25,7 @@ pub enum TaskStatus {
   Rejected
   /// 已暂停（外部中断/等待依赖）
   Paused
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn TaskStatus::to_string(self : TaskStatus) -> String {
@@ -143,6 +144,7 @@ pub fn TaskStatus::order(self : TaskStatus) -> Int {
 
 ///|
 /// mcpconftest 自实现任务实体（与 FIST-Mbt @core.Task 字段逐一对齐）
+#derive(Eq, Debug)
 pub struct Task {
   /// 形如 T0 / T0.1 / T0.1.2 的层级 id
   id : String
@@ -166,7 +168,7 @@ pub struct Task {
   cleanup_mode : String
   /// 依赖的任务 id 列表（这些任务完成后，本任务才可领取）
   depends_on : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn Task::status_to_string(self : Task) -> String {

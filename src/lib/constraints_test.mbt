@@ -124,8 +124,8 @@ test "json_at_path_traversal" {
     @lib.json_at(doc, "response.result.serverInfo.name"),
     Some(str("demo")),
   )
-  assert_true(@lib.json_at(doc, "response.result.missing").is_none())
-  assert_true(@lib.json_at(doc, "").is_none())
+  assert_true(@lib.json_at(doc, "response.result.missing") is None)
+  assert_true(@lib.json_at(doc, "") is None)
 }
 
 ///|
@@ -285,7 +285,7 @@ test "gate_capability_constraint" {
       "js",
     ),
   )
-  assert_true(silent.is_some())
+  assert_true(silent is Some(_))
   assert_eq(declared, None)
   assert_true(silent.unwrap().contains("logging"))
 }
@@ -298,7 +298,7 @@ test "gate_version_constraint" {
     @lib.gate_applies(
       applies,
       probe_ctx("2025-06-18", pairs([]), "post_initialized", "stdio", "js"),
-    ).is_some(),
+    ) is Some(_),
   )
   assert_eq(
     @lib.gate_applies(
@@ -318,7 +318,7 @@ test "gate_phase_constraint" {
     @lib.gate_applies(
       applies,
       probe_ctx("2026-07-28", pairs([]), "pre_initialize", "stdio", "js"),
-    ).is_some(),
+    ) is Some(_),
   )
   assert_eq(
     @lib.gate_applies(
@@ -337,13 +337,13 @@ test "gate_transport_and_backend" {
     @lib.gate_applies(
       applies,
       probe_ctx("", pairs([]), "post_initialize", "websocket", "js"),
-    ).is_some(),
+    ) is Some(_),
   )
   assert_true(
     @lib.gate_applies(
       applies,
       probe_ctx("", pairs([]), "post_initialize", "stdio", "native"),
-    ).is_some(),
+    ) is Some(_),
   )
   assert_eq(
     @lib.gate_applies(
@@ -480,7 +480,7 @@ test "parse_spec_rules_reads_all_blocks" {
     ("version", str("0.9.0")),
   ])
   let parsed = @lib.parse_spec_rules(spec_json.stringify())
-  assert_true(parsed.is_some())
+  assert_true(parsed is Some(_))
   let rules = parsed.unwrap()
   assert_eq(rules.check_id, "mcp.demo.check")
   assert_eq(rules.norm.seps[0], "SEP-2549")
@@ -488,7 +488,7 @@ test "parse_spec_rules_reads_all_blocks" {
   assert_eq(rules.applies.phase, "post_initialize")
   assert_eq(rules.decision.hard.length(), 1)
   assert_eq(rules.decision.hard[0].op, "present")
-  assert_true(@lib.parse_spec_rules("").is_none())
+  assert_true(@lib.parse_spec_rules("") is None)
 }
 
 ///|
@@ -498,7 +498,7 @@ test "parse_spec_rules_reads_all_blocks" {
 test "fingerprint_tracks_deciding_content" {
   let no_clause = [assertion("no_error", [])]
   let fp_base = @lib.spec_fingerprint_compute(rules_of(no_clause))
-  assert_true(fp_base.starts_with("sha256:"))
+  assert_true(fp_base.has_prefix("sha256:"))
   let changed = rules_with(
     [assertion("has_error", [])],
     any_applies(),

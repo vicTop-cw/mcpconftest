@@ -22,7 +22,7 @@ pub fn OpsEngine::open_sqlite(db_path : String) -> OpsEngine? {
 /// 内存后端引擎（SQLite 打开失败时的回退）
 pub fn OpsEngine::new() -> OpsEngine {
   {
-    store: Mem({ tasks: Map::new(), cbs: Map::new(), }),
+    store: Mem({ tasks: Map([]), cbs: Map([]), }),
   }
 }
 
@@ -309,7 +309,7 @@ pub fn OpsEngine::circuit_succeed(
   now_secs~ : Int,
 ) -> Json {
   let row = self.store.cb_get(ns, circuit)
-  let (state, failures, w, thr, rec, opened_at, last_fail_ts) = match row {
+  let (state, failures, w, thr, rec, opened_at, _last_fail_ts) = match row {
     None => ("closed", 0, 60, 3, 30, 0, 0)
     Some(r) => r
   }
@@ -445,13 +445,13 @@ fn ops_cb_json(
   thr : Int,
   rec : Int,
   opened_at : Int,
-  now_secs : Int,
+  _now_secs : Int,
   probe_limit? : Int = 1,
   deny? : Bool = false,
 ) -> Json {
-  let allow = state != "open" && not(deny)
+  let allow = state != "open" && !deny
   let probes = if state == "half_open" { failures } else { 0 }
-  let m = Map::new()
+  let m = Map([])
   m.set("circuit", Json::string(circuit))
   m.set("state", Json::string(state))
   m.set("failures", Json::number(failures.to_double()))

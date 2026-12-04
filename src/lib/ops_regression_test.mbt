@@ -36,7 +36,7 @@ fn cb_state(j : Json) -> String {
 fn[T] must_ok(r : Result[T, String]) -> T {
   match r {
     Ok(x) => x
-    Err(e) => panic()
+    Err(_) => panic()
   }
 }
 

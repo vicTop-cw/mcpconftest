@@ -5,43 +5,48 @@
 ///|
 /// Spec-declared constraints: which protocol revision, server capability,
 /// session phase, transport and backend a check may run under.
+#derive(Debug)
 pub(all) struct Applies {
   min_revision : String
   capability : String
   phase : String
   transport : String
   backends : Array[String]
-} derive(Debug)
+}
 
 ///|
 /// Normative basis of a check: revisions it is derived from, SEPs it cites and
 /// the rule as one auditable sentence.
+#derive(Debug)
 pub(all) struct Norm {
   operations : Array[String]
   revisions : Array[String]
   seps : Array[String]
   rule : String
-} derive(Debug)
+}
 
 ///|
 /// One executable clause of a check's decision procedure.
+#derive(Debug)
 pub(all) struct Assertion {
   op : String
   args : Map[String, String]
-} derive(Debug)
+}
 
 ///|
 /// Decision procedure of one check: HARD clauses block a pass verdict, SOFT
 /// clauses are reported without blocking, `skip_when` states in prose when the
 /// check is not decidable.
+#derive(Debug)
 pub(all) struct Decision {
   hard : Array[Assertion]
   soft : Array[Assertion]
   skip_when : String
-} derive(Debug)
+}
 
 ///|
 /// Machine-readable rules of one check item, loaded from its spec.json.
+#derive(Debug)
 pub(all) struct SpecRules {
   check_id : String
   category : String
@@ -50,20 +55,22 @@ pub(all) struct SpecRules {
   applies : Applies
   decision : Decision
   fingerprint : String
-} derive(Debug)
+}
 
 ///|
 /// What a gated check needs to know about the live session.
+#derive(Debug)
 pub(all) struct ProbeContext {
   revision : String
   declared_capabilities : Json
   phase : String
   transport : String
   backend : String
-} derive(Debug)
+}
 
 ///|
 /// Outcome of replaying one recorded case through the spec rules.
+#derive(Debug)
 pub(all) struct ReplayOutcome {
   check_id : String
   kind : String
@@ -71,7 +78,7 @@ pub(all) struct ReplayOutcome {
   computed : String
   violations : Array[String]
   soft_violations : Array[String]
-} derive(Debug)
+}
 
 ///|
 /// Read one assertion argument ("" when absent).
@@ -86,7 +93,7 @@ fn assertion_arg(a : Assertion, key : String) -> String {
 /// Parse a decimal integer from text; returns None on any non-digit. MoonBit
 /// core has no String::to_int in this toolchain.
 fn parse_int_text(text : String) -> Int32? {
-  let t = text.trim_space().to_owned()
+  let t = text.trim().to_owned()
   if t.length() == 0 {
     return None
   }
@@ -153,7 +160,7 @@ pub fn json_at(doc : Json, path : String) -> Json? {
         let mut key = segs[i]
         let mut found : Json? = m.get(key)
         let mut j = i + 1
-        while found.is_none() && j < segs.length() {
+        while found is None && j < segs.length() {
           key = key + "." + segs[j]
           found = m.get(key)
           j += 1
@@ -306,19 +313,19 @@ pub fn check_assertion(a : Assertion, doc : Json) -> String? {
         check_assertion({ op: "eq", args: code_args, }, doc)
       }
     "ref_eq" => {
-      let ref = assertion_arg(a, "ref")
+      let ref_path = assertion_arg(a, "ref")
       let lhs = match json_at(doc, path) {
         Some(j) => scalar_text(j)
         None => "<缺失>"
       }
-      let rhs = match json_at(doc, ref) {
+      let rhs = match json_at(doc, ref_path) {
         Some(j) => scalar_text(j)
         None => "<缺失>"
       }
       if lhs == rhs {
         None
       } else {
-        Some(violation(a, "\{path}=\{lhs} 与 \{ref}=\{rhs} 不一致"))
+        Some(violation(a, "\{path}=\{lhs} 与 \{ref_path}=\{rhs} 不一致"))
       }
     }
     "all_items_have" => {
@@ -361,7 +368,7 @@ pub fn check_assertion(a : Assertion, doc : Json) -> String? {
               op: sub_op,
               args: Map([("path", "item"), ("value", value)]),
             }
-            if check_assertion(sub, sub_doc).is_some() {
+            if check_assertion(sub, sub_doc) is Some(_) {
               bad.push("[\{i}].\{field}")
             }
           }
@@ -379,7 +386,7 @@ pub fn check_assertion(a : Assertion, doc : Json) -> String? {
       let then_ = parse_cond(assertion_arg(a, "then"))
       match (cond, then_) {
         (Some(c), Some(t)) =>
-          if check_assertion(c, doc).is_none() {
+          if check_assertion(c, doc) is None {
             check_assertion(t, doc)
           } else {
             None
@@ -430,7 +437,7 @@ pub fn check_assertion(a : Assertion, doc : Json) -> String? {
 fn split_csv(text : String) -> Array[String] {
   let out : Array[String] = []
   for p in text.split(",") {
-    out.push(p.trim_space().to_owned())
+    out.push(p.trim().to_owned())
   }
   out
 }

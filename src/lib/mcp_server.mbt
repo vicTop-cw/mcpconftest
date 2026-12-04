@@ -67,7 +67,7 @@ pub fn build_mcp_server() -> @mcp.MCPServer raise @mcp_types.MCPError {
         }),
       }),
     }),
-    fn(
+    async fn(
       _ctx : @mcp.RequestContext,
       args : Json,
     ) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {

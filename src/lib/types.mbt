@@ -2,12 +2,13 @@
 
 ///|
 /// Severity of a check finding.
+#derive(Eq, Debug)
 pub(all) enum Severity {
   Pass
   Fail
   Skip
   Warn
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Severity with Eq::{not_equal, equal}
